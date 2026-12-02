@@ -35,7 +35,8 @@ public enum MediaStatus {
         Collections.unmodifiableSet(
             Sets.newHashSet(
                 ARCHIVED.toString(),
-                REMOVED.toString()
+                REMOVED.toString(),
+                DELETED.toString()
             )
         );
 

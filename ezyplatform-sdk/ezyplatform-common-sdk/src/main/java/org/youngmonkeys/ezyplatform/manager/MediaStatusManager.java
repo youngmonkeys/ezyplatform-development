@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static com.tvd12.ezyfox.io.EzyLists.combine;
@@ -34,7 +35,7 @@ public class MediaStatusManager {
 
     private final SettingService settingService;
     private final Set<String> publicMediaStatuses =
-        new HashSet<>();
+        ConcurrentHashMap.newKeySet();
     private final String additionalPublicMediaStatusesSettingKey;
 
     public MediaStatusManager(

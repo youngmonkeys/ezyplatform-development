@@ -549,7 +549,7 @@ public class MediaControllerService extends EzyLoggable {
         Predicate<MediaModel> validMediaCondition,
         LongSupplier maxFileSizeSupplier
     ) throws Exception {
-        if (media == null || !validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new ResourceNotFoundException("media");
         }
         long mediaId = media.getId();
@@ -890,7 +890,7 @@ public class MediaControllerService extends EzyLoggable {
         Predicate<MediaModel> validMediaCondition
     ) {
         MediaModel media = mediaService.getMediaById(mediaId);
-        if (media == null || !validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaId);
         }
         return reduceMediaFileSizeAnyway(
@@ -913,7 +913,7 @@ public class MediaControllerService extends EzyLoggable {
             byUserId,
             mediaName
         );
-        if (media == null || !validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaName);
         }
         return reduceMediaFileSizeAnyway(
@@ -1075,7 +1075,7 @@ public class MediaControllerService extends EzyLoggable {
     ) {
         mediaValidator.validate(mediaId, request);
         MediaModel media = mediaValidator.validateMediaId(mediaId);
-        if (!validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaId);
         }
         request.setFileSize(getMediaFileSize(media));
@@ -1103,7 +1103,7 @@ public class MediaControllerService extends EzyLoggable {
     ) {
         mediaValidator.validate(mediaId, request);
         MediaModel media = mediaValidator.validateMediaId(mediaId);
-        if (!validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaId);
         }
         request.setFileSize(getMediaFileSize(media));
@@ -1136,7 +1136,7 @@ public class MediaControllerService extends EzyLoggable {
                 mediaName
             );
         mediaValidator.validate(media.getId(), request);
-        if (!validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaName);
         }
         request.setFileSize(getMediaFileSize(media));
@@ -1185,7 +1185,7 @@ public class MediaControllerService extends EzyLoggable {
                 byUserId,
                 mediaName
             );
-        if (!validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaName);
         }
         MediaModel updatedMedia = mediaService
@@ -1211,7 +1211,7 @@ public class MediaControllerService extends EzyLoggable {
                 byUserId,
                 mediaName
             );
-        if (!validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaName);
         }
         return media.isPublicMedia();
@@ -1482,22 +1482,38 @@ public class MediaControllerService extends EzyLoggable {
         boolean exposePrivateMedia,
         Predicate<MediaModel> validMediaCondition
     ) {
-        if (media == null
-            || (!media.isPublicMedia()
-            && !exposePrivateMedia
-            && !validMediaCondition.test(media))
-        ) {
+        if (media == null) {
             return false;
         }
-        boolean accessToOwnerOnly = mediaService
-            .isAccessToOwnerOnlyByMediaId(media.getId());
-        if (accessToOwnerOnly) {
-            return (byUserId > ZERO_LONG
-                && byUserId == media.getOwnerUserId())
-                || (byAdminId > ZERO_LONG
-                && byAdminId == media.getOwnerAdminId());
+        if (!isMediaOwner(byAdminId, byUserId, media)) {
+            if (!media.isPublicMedia() && !exposePrivateMedia) {
+                return false;
+            }
+            if (mediaService.isAccessToOwnerOnlyByMediaId(
+                media.getId())
+            ) {
+                return false;
+            }
         }
-        return true;
+        return validMediaCondition.test(media);
+    }
+
+    public boolean isManageableMedia(
+        MediaModel media,
+        Predicate<MediaModel> validMediaCondition
+    ) {
+        return media != null && validMediaCondition.test(media);
+    }
+
+    private static boolean isMediaOwner(
+        long byAdminId,
+        long byUserId,
+        MediaModel media
+    ) {
+        return (byAdminId > ZERO_LONG
+            && byAdminId == media.getOwnerAdminId())
+            || (byUserId > ZERO_LONG
+            && byUserId == media.getOwnerUserId());
     }
 
     public MediaDetailsModel getMediaDetailsById(
@@ -1507,7 +1523,7 @@ public class MediaControllerService extends EzyLoggable {
         Predicate<MediaModel> validMediaCondition
     ) {
         MediaModel media = mediaService.getMediaById(mediaId);
-        if (media == null || !validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaId);
         }
         return getMediaDetailsAnyway(byAdminId, byUserId, media);
@@ -1524,7 +1540,7 @@ public class MediaControllerService extends EzyLoggable {
             byUserId,
             mediaName
         );
-        if (media == null || !validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaName);
         }
         return getMediaDetailsAnyway(byAdminId, byUserId, media);
@@ -1660,7 +1676,7 @@ public class MediaControllerService extends EzyLoggable {
         int limit
     ) {
         MediaModel media = mediaService.getMediaById(mediaId);
-        if (media == null || !validMediaCondition.test(media)) {
+        if (!isManageableMedia(media, validMediaCondition)) {
             throw new MediaNotFoundException(mediaId);
         }
         PaginationModel<DataMetaModel> pagination = getPaginationModelBySortOrder(
