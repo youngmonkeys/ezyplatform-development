@@ -265,6 +265,8 @@ public final class CommonConstants {
         = "admin_sso_allowed_origins";
     public static final String SETTING_NAME_ADMIN_LANGUAGE_MESSAGES_MAP
         = "admin_language_messages_map";
+    public static final String SETTING_NAME_ADMIN_ADDITIONAL_PUBLIC_MEDIA_STATUSES
+        = "admin_additional_public_media_statuses";
     public static final String SETTING_NAME_USER_TOKEN_EXPIRED_IN_DAY
         = "user_token_expired_in_day";
     public static final String SETTING_NAME_USER_MAX_LOGIN_FAILURES
@@ -320,6 +322,8 @@ public final class CommonConstants {
     public static final String SETTING_NAME_ADMIN_URL = "admin_url";
     public static final String SETTING_NAME_WEB_URL = "web_url";
     public static final String SETTING_NAME_WEBSOCKET_URL = "websocket_url";
+    public static final String SETTING_NAME_WEB_ADDITIONAL_PUBLIC_MEDIA_STATUSES
+        = "web_additional_public_media_statuses";
     public static final String SETTING_NAME_ENABLE_SUFFIX = "_enable";
     public static final String SETTING_NAME_SOCKET_AUTO_RELOAD_SSL_ENABLE =
         "socket_auto_reload_ssl_enable";
