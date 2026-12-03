@@ -120,6 +120,7 @@ import java.util.function.Predicate;
 
 import static java.util.Collections.singletonMap;
 import static org.mockito.Matchers.any;
+import static org.mockito.Matchers.anyLong;
 import static org.mockito.Matchers.eq;
 import static org.mockito.Matchers.isA;
 import static org.mockito.Matchers.same;
@@ -604,6 +605,8 @@ public class MediaControllerServiceTest {
             MediaType.IMAGE.getFolder(),
             "stored-file.png"
         );
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -817,6 +820,8 @@ public class MediaControllerServiceTest {
             MediaType.IMAGE.getFolder(),
             "stored-duplicate.png"
         );
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -977,6 +982,8 @@ public class MediaControllerServiceTest {
             MediaType.IMAGE.getFolder(),
             "stored-first-part.png"
         );
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1382,6 +1389,8 @@ public class MediaControllerServiceTest {
         );
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1604,6 +1613,8 @@ public class MediaControllerServiceTest {
         );
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1768,6 +1779,8 @@ public class MediaControllerServiceTest {
         );
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1931,6 +1944,8 @@ public class MediaControllerServiceTest {
         );
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -2644,6 +2659,7 @@ public class MediaControllerServiceTest {
         verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
         verify(fileSystemManager).getMediaFolderPath(MediaType.IMAGE.getFolder());
         verify(mediaService).generateMediaFileName(mediaUrl, "png");
+        verify(settingService, times(2)).getMaxDiskUsagePercentage();
         verify(httpClient).download(
             mediaUrl,
             mediaFolder,
@@ -5728,6 +5744,483 @@ public class MediaControllerServiceTest {
         Asserts.assertEquals(actual.getMediaTypeText(), "AVATAR");
         Asserts.assertEquals(actual.getMediaFolder(), "avatars");
         verifyNoMoreInteractions(singletonFactory);
+    }
+
+    @Test
+    public void validateMaxDiskUsageWhenUnlimitedShouldNotReadDiskTest() {
+        // given
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(0);
+
+        // when
+        instance.validateMaxDiskUsage(Long.MAX_VALUE);
+
+        // then
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager, never()).getDiskUsedPercentage(anyLong());
+    }
+
+    @Test
+    public void validateMaxDiskUsageWhenUnderLimitShouldPassTest() {
+        // given
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(95);
+        when(fileSystemManager.getDiskUsedPercentage(1024L)).thenReturn(94.99D);
+
+        // when
+        instance.validateMaxDiskUsage(1024L);
+
+        // then
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(1024L);
+    }
+
+    @Test
+    public void validateMaxDiskUsageWhenReachLimitExactlyShouldPassTest() {
+        // given
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(95);
+        when(fileSystemManager.getDiskUsedPercentage(1024L)).thenReturn(95D);
+
+        // when
+        instance.validateMaxDiskUsage(1024L);
+
+        // then
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(1024L);
+    }
+
+    @Test
+    public void validateMaxDiskUsageWhenExceedLimitShouldThrowDiskUsageExceededTest() {
+        // given
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(95);
+        when(fileSystemManager.getDiskUsedPercentage(1024L)).thenReturn(95.01D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.validateMaxDiskUsage(1024L)
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(1024L);
+    }
+
+    @Test
+    public void addMediaFromRequestWhenDiskUsageExceededShouldNotStoreFileTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        Part filePart = mock(Part.class);
+        FileUploader fileUploader = mock(FileUploader.class);
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(500L)
+            .build();
+        when(settingService.getMaxUploadFileSize()).thenReturn(2048L);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(fileUploader);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+        when(filePart.getSize()).thenReturn(500L);
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(90);
+        when(fileSystemManager.getDiskUsedPercentage(500L)).thenReturn(90.5D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.addMedia(
+                request,
+                response,
+                "local",
+                101L,
+                202L,
+                false,
+                false
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(filePart).getSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(500L);
+        verify(fileSystemManager, never()).getMediaFilePath(
+            any(String.class),
+            any(String.class)
+        );
+        verify(mediaService, never()).addMedia(
+            any(String.class),
+            any(AddMediaModel.class)
+        );
+        verifyNoMoreInteractions(
+            request,
+            response,
+            filePart,
+            fileUploader,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void replaceMediaFromRequestWhenDiskUsageExceededShouldCountKeptOldFileTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        AsyncContext asyncContext = mock(AsyncContext.class);
+        Part filePart = mock(Part.class);
+        FileUploader fileUploader = mock(FileUploader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(654L)
+            .name("cover.png")
+            .uploadFrom("local")
+            .type(MediaType.IMAGE)
+            .ownerAdminId(111L)
+            .build();
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(100L)
+            .build();
+        File mediaFolder = Files.createTempDirectory("replace-media-disk-").toFile();
+        mediaFolder.deleteOnExit();
+        File mediaFilePath = new File(mediaFolder, "cover.png");
+        mediaFilePath.deleteOnExit();
+        byte[] oldContent = "old-content".getBytes(StandardCharsets.UTF_8);
+        Files.write(mediaFilePath.toPath(), oldContent);
+        long expectedAdditionalSize = 100L + oldContent.length;
+
+        when(mediaService.getMediaById(654L)).thenReturn(media);
+        when(validMediaCondition.test(media)).thenReturn(true);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(fileUploader);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+        when(request.getAsyncContext()).thenReturn(asyncContext);
+        when(
+            fileSystemManager.getMediaFilePath(
+                MediaType.IMAGE.getFolder(),
+                "cover.png"
+            )
+        ).thenReturn(mediaFilePath);
+        when(settingService.isAllowKeepingReplacedMedia()).thenReturn(true);
+        when(filePart.getSize()).thenReturn(100L);
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(80);
+        when(fileSystemManager.getDiskUsedPercentage(expectedAdditionalSize))
+            .thenReturn(85D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.replaceMedia(
+                request,
+                response,
+                77L,
+                88L,
+                654L,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        Asserts.assertEquals(
+            Arrays.asList(mediaFolder.list()),
+            Collections.singletonList("cover.png")
+        );
+        Asserts.assertTrue(
+            Arrays.equals(Files.readAllBytes(mediaFilePath.toPath()), oldContent)
+        );
+        verify(mediaService).getMediaById(654L);
+        verify(validMediaCondition).test(media);
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(request).getAsyncContext();
+        verify(fileSystemManager).getMediaFilePath(
+            MediaType.IMAGE.getFolder(),
+            "cover.png"
+        );
+        verify(settingService).isAllowKeepingReplacedMedia();
+        verify(filePart).getSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(expectedAdditionalSize);
+        verify(mediaService, never()).saveMediaReplacedFileNameIfNotExists(
+            anyLong(),
+            any(String.class)
+        );
+        verifyNoMoreInteractions(
+            request,
+            response,
+            asyncContext,
+            filePart,
+            fileUploader,
+            validMediaCondition,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void replaceMediaFromRequestWhenNotKeepingOldFileShouldCountOnlyNewFileTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        AsyncContext asyncContext = mock(AsyncContext.class);
+        Part filePart = mock(Part.class);
+        FileUploader fileUploader = mock(FileUploader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(654L)
+            .name("cover.png")
+            .uploadFrom("local")
+            .type(MediaType.IMAGE)
+            .ownerAdminId(111L)
+            .build();
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(100L)
+            .build();
+        File mediaFilePath = File.createTempFile("replace-media-disk-", ".png");
+        mediaFilePath.deleteOnExit();
+        Files.write(
+            mediaFilePath.toPath(),
+            "old-content".getBytes(StandardCharsets.UTF_8)
+        );
+
+        when(mediaService.getMediaById(654L)).thenReturn(media);
+        when(validMediaCondition.test(media)).thenReturn(true);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(fileUploader);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+        when(request.getAsyncContext()).thenReturn(asyncContext);
+        when(
+            fileSystemManager.getMediaFilePath(
+                MediaType.IMAGE.getFolder(),
+                "cover.png"
+            )
+        ).thenReturn(mediaFilePath);
+        when(settingService.isAllowKeepingReplacedMedia()).thenReturn(false);
+        when(filePart.getSize()).thenReturn(100L);
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(80);
+        when(fileSystemManager.getDiskUsedPercentage(100L)).thenReturn(81D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.replaceMedia(
+                request,
+                response,
+                77L,
+                88L,
+                654L,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        verify(mediaService).getMediaById(654L);
+        verify(validMediaCondition).test(media);
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(request).getAsyncContext();
+        verify(fileSystemManager).getMediaFilePath(
+            MediaType.IMAGE.getFolder(),
+            "cover.png"
+        );
+        verify(settingService).isAllowKeepingReplacedMedia();
+        verify(filePart).getSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(100L);
+        verifyNoMoreInteractions(
+            request,
+            response,
+            asyncContext,
+            filePart,
+            fileUploader,
+            validMediaCondition,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void saveMediaFileFromUrlOrThrowWhenDiskUsageExceededShouldNotDownloadTest()
+        throws Exception {
+        // given
+        String mediaUrl = "https://ezyplatform.com/images/logo.png";
+        cachePublicAddressForHost("ezyplatform.com");
+        File mediaFolder = Files.createTempDirectory(
+            "save-media-from-url-disk-"
+        ).toFile();
+        mediaFolder.deleteOnExit();
+
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(fileSystemManager.getMediaFolderPath(MediaType.IMAGE.getFolder()))
+            .thenReturn(mediaFolder);
+        when(mediaService.generateMediaFileName(mediaUrl, "png"))
+            .thenReturn("stored-logo.png");
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(90);
+        when(fileSystemManager.getDiskUsedPercentage(ZERO_LONG)).thenReturn(92D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.saveMediaFileFromUrlOrThrow(
+                "ADMIN",
+                101L,
+                202L,
+                SaveMediaFileFromUrlModel.builder()
+                    .mediaType(MediaType.IMAGE.toString())
+                    .mediaUrl(mediaUrl)
+                    .build()
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        Asserts.assertEquals(mediaFolder.list().length, 0);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(fileSystemManager).getMediaFolderPath(MediaType.IMAGE.getFolder());
+        verify(mediaService).generateMediaFileName(mediaUrl, "png");
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(ZERO_LONG);
+        verify(httpClient, never()).download(
+            any(String.class),
+            any(File.class),
+            any(String.class)
+        );
+        verify(mediaService, never()).addMedia(
+            any(String.class),
+            any(AddMediaModel.class)
+        );
+    }
+
+    @Test
+    public void saveMediaFileFromUrlOrThrowWhenDiskUsageExceededAfterDownloadShouldDeleteFileTest()
+        throws Exception {
+        // given
+        String mediaUrl = "https://ezyplatform.com/images/logo.png";
+        cachePublicAddressForHost("ezyplatform.com");
+        File mediaFolder = Files.createTempDirectory(
+            "save-media-from-url-disk-"
+        ).toFile();
+        mediaFolder.deleteOnExit();
+        File mediaFile = new File(mediaFolder, "stored-logo.png");
+        mediaFile.deleteOnExit();
+
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(fileSystemManager.getMediaFolderPath(MediaType.IMAGE.getFolder()))
+            .thenReturn(mediaFolder);
+        when(mediaService.generateMediaFileName(mediaUrl, "png"))
+            .thenReturn("stored-logo.png");
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(90);
+        when(fileSystemManager.getDiskUsedPercentage(ZERO_LONG))
+            .thenReturn(89D, 91D);
+        when(
+            httpClient.download(
+                mediaUrl,
+                mediaFolder,
+                "stored-logo.png"
+            )
+        )
+            .thenAnswer(answer -> {
+                Files.write(mediaFile.toPath(), pngFileBytes());
+                return new DownloadFileResult("logo.png", "stored-logo.png");
+            });
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.saveMediaFileFromUrlOrThrow(
+                "ADMIN",
+                101L,
+                202L,
+                SaveMediaFileFromUrlModel.builder()
+                    .mediaType(MediaType.IMAGE.toString())
+                    .mediaUrl(mediaUrl)
+                    .build()
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        Asserts.assertFalse(mediaFile.exists());
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(fileSystemManager).getMediaFolderPath(MediaType.IMAGE.getFolder());
+        verify(mediaService).generateMediaFileName(mediaUrl, "png");
+        verify(settingService, times(2)).getMaxDiskUsagePercentage();
+        verify(fileSystemManager, times(2)).getDiskUsedPercentage(ZERO_LONG);
+        verify(httpClient).download(
+            mediaUrl,
+            mediaFolder,
+            "stored-logo.png"
+        );
+        verify(mediaService, never()).addMedia(
+            any(String.class),
+            any(AddMediaModel.class)
+        );
     }
 
     private static byte[] pngFileBytes() {

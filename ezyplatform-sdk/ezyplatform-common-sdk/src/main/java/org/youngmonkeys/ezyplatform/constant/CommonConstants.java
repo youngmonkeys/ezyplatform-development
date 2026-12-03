@@ -223,6 +223,8 @@ public final class CommonConstants {
         = "ezyplatform_media_up_down_loader_name";
     public static final String SETTING_NAME_MAX_REDUCED_IMAGE_FILE_SIZE
         = "ezyplatform_max_upload_reduced_file_size";
+    public static final String SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE
+        = "ezyplatform_max_disk_usage_percentage";
     public static final String SETTING_NAME_KEEP_ORIGINAL_SIZE_IMAGE_FILE
         = "ezyplatform_keep_original_size_image_file";
     public static final String SETTING_NAME_ADMIN_DATE_FORMAT
@@ -377,6 +379,7 @@ public final class CommonConstants {
     public static final String DEFAULT_MAX_UPLOAD_FILE_SIZE = "5MB";
     public static final String DEFAULT_MAX_UPLOAD_IMAGE_SIZE = "1MB";
     public static final String DEFAULT_MAX_REDUCED_IMAGE_SIZE = "1MB";
+    public static final int DEFAULT_MAX_DISK_USAGE_PERCENTAGE = 95;
     public static final Set<String> DEFAULT_ACCEPTED_IMAGE_TYPES =
         Collections.unmodifiableSet(
             Sets.newHashSet(

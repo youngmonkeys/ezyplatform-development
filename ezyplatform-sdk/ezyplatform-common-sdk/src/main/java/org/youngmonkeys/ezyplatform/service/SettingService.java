@@ -43,6 +43,7 @@ import static org.youngmonkeys.ezyplatform.constant.CommonConstants.DEFAULT_DATE
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.DEFAULT_DATE_FORMAT;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.DEFAULT_DATE_MINUTE_FORMAT;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.DEFAULT_MAX_DATA_SEARCH_KEYWORDS;
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.DEFAULT_MAX_DISK_USAGE_PERCENTAGE;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.DEFAULT_MAX_REDUCED_IMAGE_SIZE;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.DEFAULT_MAX_UPLOAD_FILE_SIZE;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.DEFAULT_MAX_UPLOAD_IMAGE_SIZE;
@@ -69,6 +70,7 @@ import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_ENVIRONMENT_TYPE;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_KEEP_ORIGINAL_SIZE_IMAGE_FILE;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_MAX_DATA_SEARCH_KEYWORDS;
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_MAX_REDUCED_IMAGE_FILE_SIZE;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_MEDIA_UP_DOWN_LOADER_NAME;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_MIN_DATA_KEYWORD_LENGTH;
@@ -610,6 +612,16 @@ public interface SettingService {
         } catch (Exception e) {
             return FileSizes.toByteSize(DEFAULT_MAX_REDUCED_IMAGE_SIZE);
         }
+    }
+
+    default int getMaxDiskUsagePercentage() {
+        int value = getIntValue(
+            SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE,
+            DEFAULT_MAX_DISK_USAGE_PERCENTAGE
+        );
+        return value >= 0 && value <= 100
+            ? value
+            : DEFAULT_MAX_DISK_USAGE_PERCENTAGE;
     }
 
     default boolean isKeepOriginalSizeImageFile() {

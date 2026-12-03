@@ -340,6 +340,7 @@ public class MediaControllerService extends EzyLoggable {
             return;
         }
         //noinspection ConstantConditions
+        validateMaxDiskUsage(filePart.getSize());
         String submittedFileName = filePart.getSubmittedFileName();
         String fileExtension = fileMetadata.getExtension();
         String containerFolder = fileMetadata.getMediaFolder();
@@ -478,6 +479,20 @@ public class MediaControllerService extends EzyLoggable {
                 .build()
         );
         return media;
+    }
+
+    public void validateMaxDiskUsage(long additionalSize) {
+        int maxDiskUsagePercentage = settingService.getMaxDiskUsagePercentage();
+        if (maxDiskUsagePercentage <= ZERO) {
+            return;
+        }
+        double diskUsedPercentage = fileSystemManager
+            .getDiskUsedPercentage(additionalSize);
+        if (diskUsedPercentage > maxDiskUsagePercentage) {
+            throw new HttpBadRequestException(
+                singletonMap("diskUsage", "exceeded")
+            );
+        }
     }
 
     public void replaceMedia(
@@ -640,9 +655,13 @@ public class MediaControllerService extends EzyLoggable {
             containerFolder,
             fileName
         );
-        if (settingService.isAllowKeepingReplacedMedia()
-            && mediaFilePath.exists()
-        ) {
+        boolean keepReplacedMediaFile = settingService.isAllowKeepingReplacedMedia()
+            && mediaFilePath.exists();
+        validateMaxDiskUsage(
+            filePart.getSize()
+                + (keepReplacedMediaFile ? mediaFilePath.length() : ZERO_LONG)
+        );
+        if (keepReplacedMediaFile) {
             String replacedFileName = PREFIX_REPLACED_MEDIA_FILE
                 + MEDIA_FILE_TIME_FORMATTER.format(
                     LocalDateTime.now(ZoneOffset.UTC)
@@ -845,6 +864,7 @@ public class MediaControllerService extends EzyLoggable {
             mediaUrl,
             Uris.getFileExtensionInUrl(mediaUrl)
         );
+        validateMaxDiskUsage(ZERO_LONG);
         DownloadFileResult result = httpClient.download(
             mediaUrl,
             outFolder,
@@ -854,6 +874,12 @@ public class MediaControllerService extends EzyLoggable {
         Path mediaFilePath = outFolder
             .toPath()
             .resolve(newFileName);
+        try {
+            validateMaxDiskUsage(ZERO_LONG);
+        } catch (HttpBadRequestException e) {
+            Files.deleteIfExists(mediaFilePath);
+            throw e;
+        }
         org.apache.tika.mime.MediaType tikaMediaType;
         try (
             InputStream inputStream = Files.newInputStream(

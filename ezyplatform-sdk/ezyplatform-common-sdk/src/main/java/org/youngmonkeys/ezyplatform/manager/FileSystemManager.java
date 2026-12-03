@@ -117,6 +117,37 @@ public interface FileSystemManager {
         ).toFile();
     }
 
+    default long getDiskTotalSpace() {
+        return getEzyHomePath().getAbsoluteFile().getTotalSpace();
+    }
+
+    default long getDiskUsedSpace() {
+        File ezyHomePath = getEzyHomePath().getAbsoluteFile();
+        return Math.max(
+            0L,
+            ezyHomePath.getTotalSpace() - ezyHomePath.getFreeSpace()
+        );
+    }
+
+    default long getDiskFreeSpace() {
+        return getEzyHomePath().getAbsoluteFile().getUsableSpace();
+    }
+
+    default double getDiskUsedPercentage() {
+        return getDiskUsedPercentage(0L);
+    }
+
+    default double getDiskUsedPercentage(long additionalSize) {
+        File ezyHomePath = getEzyHomePath().getAbsoluteFile();
+        long totalSpace = ezyHomePath.getTotalSpace();
+        if (totalSpace <= 0L) {
+            return 0D;
+        }
+        long usedSpace = Math.max(0L, totalSpace - ezyHomePath.getFreeSpace())
+            + Math.max(0L, additionalSize);
+        return usedSpace * 100D / totalSpace;
+    }
+
     static String readConfigAndGetEzyHomePathString() {
         Properties configProperties = new BaseFileReader()
             .read(FILE_CONFIG_PROPERTIES);
