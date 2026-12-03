@@ -41,6 +41,7 @@ import org.youngmonkeys.ezyplatform.data.MediaFileSizeReductionResult;
 import org.youngmonkeys.ezyplatform.entity.MediaType;
 import org.youngmonkeys.ezyplatform.entity.UploadAction;
 import org.youngmonkeys.ezyplatform.entity.UploadFrom;
+import org.youngmonkeys.ezyplatform.event.CheckMediaAccessEvent;
 import org.youngmonkeys.ezyplatform.event.EventHandlerManager;
 import org.youngmonkeys.ezyplatform.event.GetMediaDetailsEvent;
 import org.youngmonkeys.ezyplatform.event.GetMediaFilePathEvent;
@@ -1404,13 +1405,27 @@ public class MediaControllerService extends EzyLoggable {
             byUserId,
             name
         );
-        boolean accessible = isAccessibleMedia(
-            byAdminId,
-            byUserId,
-            media,
-            exposePrivateMedia,
-            validMediaCondition
-        );
+        boolean accessible = false;
+        if (media != null) {
+            accessible = isAccessibleNotNullMedia(
+                byAdminId,
+                byUserId,
+                media,
+                exposePrivateMedia,
+                validMediaCondition
+            );
+            if (!accessible) {
+                Boolean granted = eventHandlerManager.handleEvent(
+                    CheckMediaAccessEvent.builder()
+                        .requestArguments(requestArguments)
+                        .byAdminId(byAdminId)
+                        .byUserId(byUserId)
+                        .media(media)
+                        .build()
+                );
+                accessible = Boolean.TRUE.equals(granted);
+            }
+        }
         if (!accessible) {
             throw new MediaNotFoundException(name);
         }
@@ -1485,6 +1500,22 @@ public class MediaControllerService extends EzyLoggable {
         if (media == null) {
             return false;
         }
+        return isAccessibleNotNullMedia(
+            byAdminId,
+            byUserId,
+            media,
+            exposePrivateMedia,
+            validMediaCondition
+        );
+    }
+
+    public boolean isAccessibleNotNullMedia(
+        long byAdminId,
+        long byUserId,
+        MediaModel media,
+        boolean exposePrivateMedia,
+        Predicate<MediaModel> validMediaCondition
+    ) {
         if (isMediaOwner(byAdminId, byUserId, media)) {
             return true;
         }

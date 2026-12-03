@@ -45,6 +45,7 @@ import org.youngmonkeys.ezyplatform.data.MediaFileSizeReductionResult;
 import org.youngmonkeys.ezyplatform.entity.MediaType;
 import org.youngmonkeys.ezyplatform.entity.UploadAction;
 import org.youngmonkeys.ezyplatform.entity.UploadFrom;
+import org.youngmonkeys.ezyplatform.event.CheckMediaAccessEvent;
 import org.youngmonkeys.ezyplatform.event.EventHandlerManager;
 import org.youngmonkeys.ezyplatform.event.GetMediaDetailsEvent;
 import org.youngmonkeys.ezyplatform.event.GetMediaFilePathEvent;
@@ -118,6 +119,7 @@ import java.util.function.Predicate;
 
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.eq;
+import static org.mockito.Matchers.isA;
 import static org.mockito.Matchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -3456,10 +3458,282 @@ public class MediaControllerServiceTest {
         );
 
         // then
+        ArgumentCaptor<CheckMediaAccessEvent> eventCaptor =
+            ArgumentCaptor.forClass(CheckMediaAccessEvent.class);
         Asserts.assertEqualsType(e, MediaNotFoundException.class);
         verify(mediaValidator).validateMediaName("private.png");
         verify(mediaService).getMediaByName(0L, 2L, "private.png");
+        verify(eventHandlerManager).handleEvent(eventCaptor.capture());
+
+        CheckMediaAccessEvent event = eventCaptor.getValue();
+        Asserts.assertEquals(event.getRequestArguments(), requestArguments);
+        Asserts.assertEquals(event.getByAdminId(), 0L);
+        Asserts.assertEquals(event.getByUserId(), 2L);
+        Asserts.assertEquals(event.getMedia(), media);
+
         verifyNoMoreInteractions(requestArguments, validMediaCondition);
+    }
+
+    @Test
+    public void getMediaByNameWhenMediaNotFoundShouldNotAskHandlersTest() {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        when(mediaService.getMediaByName(0L, 2L, "missing.png"))
+            .thenReturn(null);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.getMediaByName(
+                requestArguments,
+                0L,
+                2L,
+                "missing.png",
+                true,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, MediaNotFoundException.class);
+        verify(mediaValidator).validateMediaName("missing.png");
+        verify(mediaService).getMediaByName(0L, 2L, "missing.png");
+        verify(eventHandlerManager, never()).handleEvent(any());
+        verifyNoMoreInteractions(requestArguments, validMediaCondition);
+    }
+
+    @Test
+    public void getMediaByNameWhenAccessibleShouldNotAskHandlersTest()
+        throws Exception {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        MediaUpDownloader mediaUpDownloader = mock(MediaUpDownloader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(910L)
+            .name("public.png")
+            .type(MediaType.IMAGE)
+            .ownerUserId(3L)
+            .publicMedia(true)
+            .build();
+        when(mediaService.getMediaByName(0L, 2L, "public.png"))
+            .thenReturn(media);
+        when(mediaService.isAccessToOwnerOnlyByMediaId(910L))
+            .thenReturn(false);
+        when(validMediaCondition.test(media)).thenReturn(true);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("cloud"))
+            .thenReturn(mediaUpDownloader);
+        when(mediaUpDownloader.isDownloadSupported()).thenReturn(true);
+
+        // when
+        instance.getMediaByName(
+            requestArguments,
+            0L,
+            2L,
+            "public.png",
+            false,
+            validMediaCondition
+        );
+
+        // then
+        verify(mediaValidator).validateMediaName("public.png");
+        verify(mediaService).getMediaByName(0L, 2L, "public.png");
+        verify(mediaService).isAccessToOwnerOnlyByMediaId(910L);
+        verify(validMediaCondition).test(media);
+        verify(eventHandlerManager, never())
+            .handleEvent(isA(CheckMediaAccessEvent.class));
+        verify(eventHandlerManager)
+            .handleEvent(isA(ValidateMediaOwnerEvent.class));
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("cloud");
+        verify(mediaUpDownloader).isDownloadSupported();
+        verify(mediaUpDownloader).download(any(MediaDownloadArguments.class));
+        verifyNoMoreInteractions(
+            requestArguments,
+            mediaUpDownloader,
+            validMediaCondition
+        );
+    }
+
+    @Test
+    public void getMediaByNameWhenHandlerGrantsAccessShouldDownloadTest()
+        throws Exception {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        MediaUpDownloader mediaUpDownloader = mock(MediaUpDownloader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(907L)
+            .name("chat.png")
+            .type(MediaType.IMAGE)
+            .ownerUserId(3L)
+            .publicMedia(false)
+            .status("PROTECTED")
+            .build();
+        when(mediaService.getMediaByName(0L, 2L, "chat.png"))
+            .thenReturn(media);
+        when(eventHandlerManager.handleEvent(isA(CheckMediaAccessEvent.class)))
+            .thenReturn(Boolean.TRUE);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("cloud"))
+            .thenReturn(mediaUpDownloader);
+        when(mediaUpDownloader.isDownloadSupported()).thenReturn(true);
+
+        // when
+        instance.getMediaByName(
+            requestArguments,
+            0L,
+            2L,
+            "chat.png",
+            false,
+            validMediaCondition
+        );
+
+        // then
+        ArgumentCaptor<Object> eventCaptor =
+            ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<MediaDownloadArguments> argumentsCaptor =
+            ArgumentCaptor.forClass(MediaDownloadArguments.class);
+        verify(mediaValidator).validateMediaName("chat.png");
+        verify(mediaService).getMediaByName(0L, 2L, "chat.png");
+        verify(eventHandlerManager, times(2)).handleEvent(eventCaptor.capture());
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("cloud");
+        verify(mediaUpDownloader).isDownloadSupported();
+        verify(mediaUpDownloader).download(argumentsCaptor.capture());
+
+        List<Object> events = eventCaptor.getAllValues();
+        Asserts.assertEqualsType(events.get(0), CheckMediaAccessEvent.class);
+        Asserts.assertEqualsType(events.get(1), ValidateMediaOwnerEvent.class);
+
+        CheckMediaAccessEvent checkEvent = (CheckMediaAccessEvent) events.get(0);
+        Asserts.assertEquals(checkEvent.getRequestArguments(), requestArguments);
+        Asserts.assertEquals(checkEvent.getByAdminId(), 0L);
+        Asserts.assertEquals(checkEvent.getByUserId(), 2L);
+        Asserts.assertEquals(checkEvent.getMedia(), media);
+
+        ValidateMediaOwnerEvent validateEvent =
+            (ValidateMediaOwnerEvent) events.get(1);
+        Asserts.assertEquals(validateEvent.getByUserId(), 2L);
+        Asserts.assertEquals(validateEvent.getMedia(), media);
+
+        MediaDownloadArguments arguments = argumentsCaptor.getValue();
+        Asserts.assertEquals(arguments.getByUserId(), 2L);
+        Asserts.assertEquals(arguments.getMedia(), media);
+        Asserts.assertEquals(arguments.getRequestedName(), "chat.png");
+
+        InOrder inOrder = inOrder(eventHandlerManager, mediaUpDownloader);
+        inOrder.verify(eventHandlerManager)
+            .handleEvent(isA(CheckMediaAccessEvent.class));
+        inOrder.verify(eventHandlerManager)
+            .handleEvent(isA(ValidateMediaOwnerEvent.class));
+        inOrder.verify(mediaUpDownloader).download(any(MediaDownloadArguments.class));
+
+        verifyNoMoreInteractions(
+            requestArguments,
+            mediaUpDownloader,
+            validMediaCondition
+        );
+    }
+
+    @Test
+    public void getMediaByNameWhenHandlerDeniesAccessShouldNotDownloadTest() {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(908L)
+            .name("chat.png")
+            .type(MediaType.IMAGE)
+            .ownerUserId(3L)
+            .publicMedia(false)
+            .status("PROTECTED")
+            .build();
+        when(mediaService.getMediaByName(0L, 2L, "chat.png"))
+            .thenReturn(media);
+        when(eventHandlerManager.handleEvent(isA(CheckMediaAccessEvent.class)))
+            .thenReturn(Boolean.FALSE);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.getMediaByName(
+                requestArguments,
+                0L,
+                2L,
+                "chat.png",
+                false,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, MediaNotFoundException.class);
+        verify(mediaValidator).validateMediaName("chat.png");
+        verify(mediaService).getMediaByName(0L, 2L, "chat.png");
+        verify(eventHandlerManager).handleEvent(isA(CheckMediaAccessEvent.class));
+        verify(eventHandlerManager, never())
+            .handleEvent(isA(ValidateMediaOwnerEvent.class));
+        verify(settingService, never()).getMediaUpDownloaderName();
+        verifyNoMoreInteractions(requestArguments, validMediaCondition);
+    }
+
+    @Test
+    public void getMediaByNameWhenAccessToOwnerOnlyShouldStillAskHandlersTest()
+        throws Exception {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        MediaUpDownloader mediaUpDownloader = mock(MediaUpDownloader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(909L)
+            .name("owner-only.png")
+            .type(MediaType.IMAGE)
+            .ownerUserId(3L)
+            .publicMedia(true)
+            .build();
+        when(mediaService.getMediaByName(0L, 2L, "owner-only.png"))
+            .thenReturn(media);
+        when(mediaService.isAccessToOwnerOnlyByMediaId(909L))
+            .thenReturn(true);
+        when(eventHandlerManager.handleEvent(isA(CheckMediaAccessEvent.class)))
+            .thenReturn(Boolean.TRUE);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("cloud"))
+            .thenReturn(mediaUpDownloader);
+        when(mediaUpDownloader.isDownloadSupported()).thenReturn(true);
+
+        // when
+        instance.getMediaByName(
+            requestArguments,
+            0L,
+            2L,
+            "owner-only.png",
+            false,
+            validMediaCondition
+        );
+
+        // then
+        verify(mediaValidator).validateMediaName("owner-only.png");
+        verify(mediaService).getMediaByName(0L, 2L, "owner-only.png");
+        verify(mediaService).isAccessToOwnerOnlyByMediaId(909L);
+        verify(eventHandlerManager).handleEvent(isA(CheckMediaAccessEvent.class));
+        verify(eventHandlerManager)
+            .handleEvent(isA(ValidateMediaOwnerEvent.class));
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("cloud");
+        verify(mediaUpDownloader).isDownloadSupported();
+        verify(mediaUpDownloader).download(any(MediaDownloadArguments.class));
+        verifyNoMoreInteractions(
+            requestArguments,
+            mediaUpDownloader,
+            validMediaCondition
+        );
     }
 
     @SuppressWarnings("unchecked")
@@ -3636,6 +3910,61 @@ public class MediaControllerServiceTest {
 
         // then
         Asserts.assertFalse(actual);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isAccessibleNotNullMediaWhenOwnerTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(960L)
+            .publicMedia(false)
+            .ownerUserId(1L)
+            .build();
+
+        // when
+        boolean actual = instance.isAccessibleNotNullMedia(
+            0L,
+            1L,
+            media,
+            false,
+            validMediaCondition
+        );
+
+        // then
+        Asserts.assertTrue(actual);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isAccessibleNotNullMediaWhenPublicAndConditionPassesTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(961L)
+            .publicMedia(true)
+            .ownerUserId(200L)
+            .build();
+        when(mediaService.isAccessToOwnerOnlyByMediaId(961L))
+            .thenReturn(false);
+        when(validMediaCondition.test(media)).thenReturn(true);
+
+        // when
+        boolean actual = instance.isAccessibleNotNullMedia(
+            0L,
+            1L,
+            media,
+            false,
+            validMediaCondition
+        );
+
+        // then
+        Asserts.assertTrue(actual);
+        verify(mediaService).isAccessToOwnerOnlyByMediaId(961L);
+        verify(validMediaCondition).test(media);
         verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
