@@ -51,6 +51,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isNotBlank;
@@ -698,6 +699,27 @@ public class DefaultMediaService implements MediaService {
                 META_KEY_ACCESS_TO_OWNER_ONLY
             )
         );
+    }
+
+    @Override
+    public Set<Long> getAccessToOwnerOnlyMediaIds(
+        Collection<Long> mediaIds
+    ) {
+        if (mediaIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return dataMetaService.getDataMetaValueMapByDataIds(
+                TABLE_NAME_MEDIA,
+                mediaIds,
+                META_KEY_ACCESS_TO_OWNER_ONLY
+            )
+            .entrySet()
+            .stream()
+            .filter(it ->
+                Boolean.parseBoolean(it.getValue())
+            )
+            .map(Map.Entry::getKey)
+            .collect(Collectors.toSet());
     }
 
     protected Media getMediaEntityByIdOrThrow(
