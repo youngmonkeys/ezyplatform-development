@@ -504,6 +504,7 @@ public class MediaControllerServiceTest {
             .extension("png")
             .mediaType(MediaType.IMAGE)
             .fileSize(123L)
+            .submittedFileName("banner.png")
             .build();
         MediaModel mediaModel = MediaModel.builder()
             .id(99L)
@@ -533,7 +534,6 @@ public class MediaControllerServiceTest {
         when(request.getPart("file")).thenReturn(filePart);
         when(mediaValidator.validateFilePart(filePart, false))
             .thenReturn(fileMetadata);
-        when(filePart.getSubmittedFileName()).thenReturn("banner.png");
         when(mediaService.generateMediaFileName("banner.png", "png"))
             .thenReturn("stored-file.png");
         when(mediaService.containsMedia("banner.png")).thenReturn(false);
@@ -597,7 +597,6 @@ public class MediaControllerServiceTest {
         verify(mediaValidator).validateFilePart(filePart, false);
         verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
         verify(eventHandlerManager, times(3)).handleEvent(eventCaptor.capture());
-        verify(filePart).getSubmittedFileName();
         verify(mediaService).generateMediaFileName("banner.png", "png");
         verify(mediaService).containsMedia("banner.png");
         verify(request).getAsyncContext();
@@ -606,7 +605,6 @@ public class MediaControllerServiceTest {
             "stored-file.png"
         );
         verify(settingService).getMaxDiskUsagePercentage();
-        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -714,6 +712,7 @@ public class MediaControllerServiceTest {
             .extension("png")
             .mediaType(MediaType.IMAGE)
             .fileSize(123L)
+            .submittedFileName("banner.png")
             .build();
         MediaModel mediaModel = MediaModel.builder()
             .id(98L)
@@ -746,7 +745,6 @@ public class MediaControllerServiceTest {
         when(request.getPart("file")).thenReturn(filePart);
         when(mediaValidator.validateFilePart(filePart, false))
             .thenReturn(fileMetadata);
-        when(filePart.getSubmittedFileName()).thenReturn("banner.png");
         when(mediaService.generateMediaFileName("banner.png", "png"))
             .thenReturn("stored-duplicate.png");
         when(mediaService.containsMedia("banner.png")).thenReturn(true);
@@ -812,7 +810,6 @@ public class MediaControllerServiceTest {
         verify(mediaValidator).validateFilePart(filePart, false);
         verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
         verify(eventHandlerManager, times(3)).handleEvent(eventCaptor.capture());
-        verify(filePart).getSubmittedFileName();
         verify(mediaService).generateMediaFileName("banner.png", "png");
         verify(mediaService).containsMedia("banner.png");
         verify(request).getAsyncContext();
@@ -821,7 +818,6 @@ public class MediaControllerServiceTest {
             "stored-duplicate.png"
         );
         verify(settingService).getMaxDiskUsagePercentage();
-        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -876,6 +872,7 @@ public class MediaControllerServiceTest {
             .extension("png")
             .mediaType(MediaType.IMAGE)
             .fileSize(123L)
+            .submittedFileName("first-part.png")
             .build();
         MediaModel mediaModel = MediaModel.builder()
             .id(100L)
@@ -909,7 +906,6 @@ public class MediaControllerServiceTest {
         when(request.getParts()).thenReturn(Collections.singletonList(filePart));
         when(mediaValidator.validateFilePart(filePart, false))
             .thenReturn(fileMetadata);
-        when(filePart.getSubmittedFileName()).thenReturn("first-part.png");
         when(mediaService.generateMediaFileName("first-part.png", "png"))
             .thenReturn("stored-first-part.png");
         when(mediaService.containsMedia("first-part.png")).thenReturn(false);
@@ -974,7 +970,6 @@ public class MediaControllerServiceTest {
         verify(mediaValidator).validateFilePart(filePart, false);
         verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
         verify(eventHandlerManager, times(3)).handleEvent(eventCaptor.capture());
-        verify(filePart).getSubmittedFileName();
         verify(mediaService).generateMediaFileName("first-part.png", "png");
         verify(mediaService).containsMedia("first-part.png");
         verify(request).getAsyncContext();
@@ -983,7 +978,6 @@ public class MediaControllerServiceTest {
             "stored-first-part.png"
         );
         verify(settingService).getMaxDiskUsagePercentage();
-        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1390,7 +1384,6 @@ public class MediaControllerServiceTest {
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
         verify(settingService).getMaxDiskUsagePercentage();
-        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1614,7 +1607,6 @@ public class MediaControllerServiceTest {
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
         verify(settingService).getMaxDiskUsagePercentage();
-        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1780,7 +1772,6 @@ public class MediaControllerServiceTest {
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
         verify(settingService).getMaxDiskUsagePercentage();
-        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1945,7 +1936,6 @@ public class MediaControllerServiceTest {
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
         verify(settingService).getMaxDiskUsagePercentage();
-        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -5629,7 +5619,7 @@ public class MediaControllerServiceTest {
 
         // then
         Asserts.assertEquals(actual.getMediaTypeText(), "MODEL_3D");
-        Asserts.assertEquals(actual.getMediaFolder(), "model_3ds");
+        Asserts.assertEquals(actual.getMediaFolder(), "model-3ds");
         Asserts.assertEquals(actual.getMediaType(), MediaType.FILE);
         Asserts.assertEquals(actual.getMimeType(), "model/gltf-binary");
         Asserts.assertEquals(actual.getExtension(), "glb");
@@ -5831,7 +5821,6 @@ public class MediaControllerServiceTest {
         when(request.getPart("file")).thenReturn(filePart);
         when(mediaValidator.validateFilePart(filePart, false))
             .thenReturn(fileMetadata);
-        when(filePart.getSize()).thenReturn(500L);
         when(settingService.getMaxDiskUsagePercentage()).thenReturn(90);
         when(fileSystemManager.getDiskUsedPercentage(500L)).thenReturn(90.5D);
 
@@ -5862,7 +5851,6 @@ public class MediaControllerServiceTest {
         verify(request).getPart("file");
         verify(mediaValidator).validateFilePart(filePart, false);
         verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
-        verify(filePart).getSize();
         verify(settingService).getMaxDiskUsagePercentage();
         verify(fileSystemManager).getDiskUsedPercentage(500L);
         verify(fileSystemManager, never()).getMediaFilePath(
@@ -5932,7 +5920,6 @@ public class MediaControllerServiceTest {
             )
         ).thenReturn(mediaFilePath);
         when(settingService.isAllowKeepingReplacedMedia()).thenReturn(true);
-        when(filePart.getSize()).thenReturn(100L);
         when(settingService.getMaxDiskUsagePercentage()).thenReturn(80);
         when(fileSystemManager.getDiskUsedPercentage(expectedAdditionalSize))
             .thenReturn(85D);
@@ -5977,7 +5964,6 @@ public class MediaControllerServiceTest {
             "cover.png"
         );
         verify(settingService).isAllowKeepingReplacedMedia();
-        verify(filePart).getSize();
         verify(settingService).getMaxDiskUsagePercentage();
         verify(fileSystemManager).getDiskUsedPercentage(expectedAdditionalSize);
         verify(mediaService, never()).saveMediaReplacedFileNameIfNotExists(
@@ -6044,7 +6030,6 @@ public class MediaControllerServiceTest {
             )
         ).thenReturn(mediaFilePath);
         when(settingService.isAllowKeepingReplacedMedia()).thenReturn(false);
-        when(filePart.getSize()).thenReturn(100L);
         when(settingService.getMaxDiskUsagePercentage()).thenReturn(80);
         when(fileSystemManager.getDiskUsedPercentage(100L)).thenReturn(81D);
 
@@ -6077,7 +6062,6 @@ public class MediaControllerServiceTest {
             "cover.png"
         );
         verify(settingService).isAllowKeepingReplacedMedia();
-        verify(filePart).getSize();
         verify(settingService).getMaxDiskUsagePercentage();
         verify(fileSystemManager).getDiskUsedPercentage(100L);
         verifyNoMoreInteractions(

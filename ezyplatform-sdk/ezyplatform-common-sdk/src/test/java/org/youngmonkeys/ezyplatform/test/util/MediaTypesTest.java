@@ -40,7 +40,7 @@ public class MediaTypesTest {
         Asserts.assertTrue(MediaTypes.isCustomMediaType("EBOOK"));
         Asserts.assertTrue(MediaTypes.isCustomMediaType("MODEL_3D"));
         Asserts.assertEquals(MediaTypes.getMediaFolder("EBOOK"), "ebooks");
-        Asserts.assertEquals(MediaTypes.getMediaFolder("MODEL_3D"), "model_3ds");
+        Asserts.assertEquals(MediaTypes.getMediaFolder("MODEL_3D"), "model-3ds");
     }
 
     @Test

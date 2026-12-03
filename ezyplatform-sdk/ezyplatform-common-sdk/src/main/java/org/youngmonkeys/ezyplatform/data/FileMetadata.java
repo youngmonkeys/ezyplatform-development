@@ -30,6 +30,7 @@ public class FileMetadata {
     private final MediaType mediaType;
     private final String customMediaType;
     private final long fileSize;
+    private final String submittedFileName;
 
     protected FileMetadata(FileMetadataBuilder builder) {
         this.mimeType = builder.mimeType;
@@ -37,6 +38,7 @@ public class FileMetadata {
         this.mediaType = builder.mediaType;
         this.customMediaType = builder.customMediaType;
         this.fileSize = builder.fileSize;
+        this.submittedFileName = builder.submittedFileName;
     }
 
     public MediaType getMediaType() {
@@ -66,6 +68,7 @@ public class FileMetadata {
         private MediaType mediaType;
         private String customMediaType;
         private long fileSize;
+        private String submittedFileName;
 
         public FileMetadataBuilder fileMetadata(FileMetadata fileMetadata) {
             this.mimeType = fileMetadata.mimeType;
@@ -73,6 +76,7 @@ public class FileMetadata {
             this.mediaType = fileMetadata.mediaType;
             this.customMediaType = fileMetadata.customMediaType;
             this.fileSize = fileMetadata.fileSize;
+            this.submittedFileName = fileMetadata.submittedFileName;
             return this;
         }
 
@@ -98,6 +102,11 @@ public class FileMetadata {
 
         public FileMetadataBuilder fileSize(long fileSize) {
             this.fileSize = fileSize;
+            return this;
+        }
+
+        public FileMetadataBuilder submittedFileName(String submittedFileName) {
+            this.submittedFileName = submittedFileName;
             return this;
         }
 

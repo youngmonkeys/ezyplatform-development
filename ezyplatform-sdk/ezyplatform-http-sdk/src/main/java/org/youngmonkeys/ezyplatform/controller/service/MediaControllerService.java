@@ -339,9 +339,8 @@ public class MediaControllerService extends EzyLoggable {
             );
             return;
         }
-        //noinspection ConstantConditions
-        validateMaxDiskUsage(filePart.getSize());
-        String submittedFileName = filePart.getSubmittedFileName();
+        validateMaxDiskUsage(fileMetadata.getFileSize());
+        String submittedFileName = fileMetadata.getSubmittedFileName();
         String fileExtension = fileMetadata.getExtension();
         String containerFolder = fileMetadata.getMediaFolder();
         String newFileName = mediaService.generateMediaFileName(
@@ -658,7 +657,7 @@ public class MediaControllerService extends EzyLoggable {
         boolean keepReplacedMediaFile = settingService.isAllowKeepingReplacedMedia()
             && mediaFilePath.exists();
         validateMaxDiskUsage(
-            filePart.getSize()
+            fileMetadata.getFileSize()
                 + (keepReplacedMediaFile ? mediaFilePath.length() : ZERO_LONG)
         );
         if (keepReplacedMediaFile) {

@@ -268,11 +268,16 @@ public class MediaValidatorTest {
         Asserts.assertEquals(actual.getExtension(), "png");
         Asserts.assertEquals(actual.getMediaType(), MediaType.IMAGE);
         Asserts.assertEquals(actual.getFileSize(), 80L);
+        Asserts.assertEquals(actual.getSubmittedFileName(), "image.png");
 
         Asserts.assertEquals(wildcardActual.getMimeType(), "video/mp4");
         Asserts.assertEquals(wildcardActual.getExtension(), "mp4");
         Asserts.assertEquals(wildcardActual.getMediaType(), MediaType.AVATAR);
         Asserts.assertEquals(wildcardActual.getFileSize(), 90L);
+        Asserts.assertEquals(
+            wildcardActual.getSubmittedFileName(),
+            "video.mp4"
+        );
 
         Asserts.assertEqualsType(nullFileError, HttpBadRequestException.class);
         assertErrorData(
