@@ -30,6 +30,7 @@ public class MediaUploadEvent {
     private final long ownerUserId;
     private final MediaModel media;
     private final FileMetadata fileMetadata;
+    private final String mediaUrl;
 
     protected MediaUploadEvent(Builder builder) {
         this.byAdminId = builder.byAdminId;
@@ -39,6 +40,7 @@ public class MediaUploadEvent {
         this.ownerUserId = builder.ownerUserId;
         this.media = builder.media;
         this.fileMetadata = builder.fileMetadata;
+        this.mediaUrl = builder.mediaUrl;
     }
 
     public static Builder builder() {
@@ -53,6 +55,7 @@ public class MediaUploadEvent {
         private long ownerUserId;
         private MediaModel media;
         private FileMetadata fileMetadata;
+        private String mediaUrl;
 
         public Builder byAdminId(long byAdminId) {
             this.byAdminId = byAdminId;
@@ -86,6 +89,11 @@ public class MediaUploadEvent {
 
         public Builder fileMetadata(FileMetadata fileMetadata) {
             this.fileMetadata = fileMetadata;
+            return this;
+        }
+
+        public Builder mediaUrl(String mediaUrl) {
+            this.mediaUrl = mediaUrl;
             return this;
         }
 

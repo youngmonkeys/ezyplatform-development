@@ -287,8 +287,6 @@ public class MediaControllerService extends EzyLoggable {
     ) throws Exception {
         String mediaUploaderName = settingService
             .getMediaUpDownloaderName();
-        MediaUpDownloader mediaUpDownloader = mediaUpDownloaderManager
-            .getMediaUpDownloaderByName(mediaUploaderName);
         FileUploader fileUploader = fileUploaderWrapper.get();
         Part filePart = request.getPart("file");
         if (filePart == null) {
@@ -302,9 +300,26 @@ public class MediaControllerService extends EzyLoggable {
             mediaValidator.validateFilePart(filePart, avatar),
             avatar
         );
-        if (mediaUpDownloader != null
-            && mediaUpDownloader.isUploadSupported()
-        ) {
+        MediaUpDownloader mediaUpDownloader = mediaUpDownloaderManager
+            .getMediaUpDownloaderByName(mediaUploaderName);
+        boolean useMediaUpDownloader = mediaUpDownloader != null
+            && mediaUpDownloader.isUploadSupported();
+        if (!useMediaUpDownloader && fileUploader == null) {
+            throw new HttpNotAcceptableException(
+                singletonMap("fileUpload", "disabled")
+            );
+        }
+        eventHandlerManager.handleEvent(
+            MediaUploadEvent.builder()
+                .byAdminId(ownerAdminId)
+                .byUserId(ownerUserId)
+                .uploadFrom(uploadFrom)
+                .ownerAdminId(ownerAdminId)
+                .ownerUserId(ownerUserId)
+                .fileMetadata(fileMetadata)
+                .build()
+        );
+        if (useMediaUpDownloader) {
             mediaUpDownloader.upload(
                 MediaUploadArguments.builder()
                     .tika(tika.get())
@@ -324,21 +339,6 @@ public class MediaControllerService extends EzyLoggable {
             );
             return;
         }
-        if (fileUploader == null) {
-            throw new HttpNotAcceptableException(
-                singletonMap("fileUpload", "disabled")
-            );
-        }
-        eventHandlerManager.handleEvent(
-            MediaUploadEvent.builder()
-                .byAdminId(ownerAdminId)
-                .byUserId(ownerUserId)
-                .uploadFrom(uploadFrom)
-                .ownerAdminId(ownerAdminId)
-                .ownerUserId(ownerUserId)
-                .fileMetadata(fileMetadata)
-                .build()
-        );
         //noinspection ConstantConditions
         String submittedFileName = filePart.getSubmittedFileName();
         String fileExtension = fileMetadata.getExtension();
@@ -429,6 +429,25 @@ public class MediaControllerService extends EzyLoggable {
         boolean notPublic
     ) {
         mediaValidator.validate(request);
+        eventHandlerManager.handleEvent(
+            MediaUploadEvent.builder()
+                .byAdminId(ownerAdminId)
+                .byUserId(ownerUserId)
+                .uploadFrom(uploadFrom)
+                .ownerAdminId(ownerAdminId)
+                .ownerUserId(ownerUserId)
+                .fileMetadata(
+                    FileMetadata.builder()
+                        .extension(
+                            Uris.getFileExtensionInUrl(request.getUrl())
+                        )
+                        .mediaType(request.getType())
+                        .fileSize(request.getFileSize())
+                        .build()
+                )
+                .mediaUrl(request.getUrl())
+                .build()
+        );
         String mediaName = mediaService.generateMediaFileName(
             request.getUrl(),
             request.getType().toString().toLowerCase(Locale.ROOT)
@@ -556,8 +575,6 @@ public class MediaControllerService extends EzyLoggable {
         long mediaId = media.getId();
         String mediaUploaderName = settingService
             .getMediaUpDownloaderName();
-        MediaUpDownloader mediaUpDownloader = mediaUpDownloaderManager
-            .getMediaUpDownloaderByName(mediaUploaderName);
         FileUploader fileUploader = fileUploaderWrapper.get();
         String uploadFrom = media.getUploadFrom();
         Part filePart = request.getPart("file");
@@ -573,11 +590,29 @@ public class MediaControllerService extends EzyLoggable {
             mediaValidator.validateFilePart(filePart, avatar),
             avatar
         );
+        MediaUpDownloader mediaUpDownloader = mediaUpDownloaderManager
+            .getMediaUpDownloaderByName(mediaUploaderName);
+        boolean useMediaUpDownloader = mediaUpDownloader != null
+            && mediaUpDownloader.isUploadSupported();
+        if (!useMediaUpDownloader && fileUploader == null) {
+            throw new HttpNotAcceptableException(
+                singletonMap("fileUpload", "disabled")
+            );
+        }
         long ownerAdminId = media.getOwnerAdminId();
         long ownerUserId = media.getOwnerUserId();
-        if (mediaUpDownloader != null
-            && mediaUpDownloader.isUploadSupported()
-        ) {
+        eventHandlerManager.handleEvent(
+            MediaUploadEvent.builder()
+                .byAdminId(byAdminId)
+                .byUserId(byUserId)
+                .uploadFrom(uploadFrom)
+                .ownerAdminId(ownerAdminId)
+                .ownerUserId(ownerUserId)
+                .media(media)
+                .fileMetadata(fileMetadata)
+                .build()
+        );
+        if (useMediaUpDownloader) {
             mediaUpDownloader.upload(
                 MediaUploadArguments.builder()
                     .tika(tika.get())
@@ -598,22 +633,6 @@ public class MediaControllerService extends EzyLoggable {
             );
             return;
         }
-        if (fileUploader == null) {
-            throw new HttpNotAcceptableException(
-                singletonMap("fileUpload", "disabled")
-            );
-        }
-        eventHandlerManager.handleEvent(
-            MediaUploadEvent.builder()
-                .byAdminId(byAdminId)
-                .byUserId(byUserId)
-                .uploadFrom(uploadFrom)
-                .ownerAdminId(ownerAdminId)
-                .ownerUserId(ownerUserId)
-                .media(media)
-                .fileMetadata(fileMetadata)
-                .build()
-        );
         String containerFolder = fileMetadata.getMediaFolder();
         String fileName = media.getName();
         AsyncContext asyncContext = request.getAsyncContext();
@@ -772,12 +791,33 @@ public class MediaControllerService extends EzyLoggable {
                 singletonMap("mediaUrl", "invalid")
             );
         }
+        String mediaTypeText = model.getMediaType();
+        boolean isNotPublic = model.isNotPublic();
+        eventHandlerManager.handleEvent(
+            MediaUploadEvent.builder()
+                .byAdminId(ownerAdminId)
+                .byUserId(ownerUserId)
+                .uploadFrom(uploadFrom)
+                .ownerAdminId(ownerAdminId)
+                .ownerUserId(ownerUserId)
+                .fileMetadata(
+                    FileMetadata.builder()
+                        .extension(Uris.getFileExtensionInUrl(mediaUrl))
+                        .mediaType(MediaType.ofName(mediaTypeText))
+                        .customMediaType(
+                            isCustomMediaType(mediaTypeText)
+                                ? mediaTypeText
+                                : null
+                        )
+                        .build()
+                )
+                .mediaUrl(mediaUrl)
+                .build()
+        );
         String mediaUploaderName = settingService
             .getMediaUpDownloaderName();
         MediaUpDownloader mediaUpDownloader = mediaUpDownloaderManager
             .getMediaUpDownloaderByName(mediaUploaderName);
-        String mediaTypeText = model.getMediaType();
-        boolean isNotPublic = model.isNotPublic();
         if (mediaUpDownloader != null
             && mediaUpDownloader.isUploadFromUrlSupported()
         ) {
