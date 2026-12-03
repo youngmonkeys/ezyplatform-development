@@ -28,15 +28,13 @@ public enum MediaStatus {
     ADDED,
     ARCHIVED,
     REMOVED,
-    PROTECTED,
-    DELETED;
+    PROTECTED;
 
     public static final Set<String> INVISIBLE_STATUSES =
         Collections.unmodifiableSet(
             Sets.newHashSet(
                 ARCHIVED.toString(),
-                REMOVED.toString(),
-                DELETED.toString()
+                REMOVED.toString()
             )
         );
 

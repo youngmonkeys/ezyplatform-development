@@ -1485,15 +1485,16 @@ public class MediaControllerService extends EzyLoggable {
         if (media == null) {
             return false;
         }
-        if (!isMediaOwner(byAdminId, byUserId, media)) {
-            if (!media.isPublicMedia() && !exposePrivateMedia) {
-                return false;
-            }
-            if (mediaService.isAccessToOwnerOnlyByMediaId(
-                media.getId())
-            ) {
-                return false;
-            }
+        if (isMediaOwner(byAdminId, byUserId, media)) {
+            return true;
+        }
+        if (!media.isPublicMedia() && !exposePrivateMedia) {
+            return false;
+        }
+        if (mediaService.isAccessToOwnerOnlyByMediaId(
+            media.getId()
+        )) {
+            return false;
         }
         return validMediaCondition.test(media);
     }

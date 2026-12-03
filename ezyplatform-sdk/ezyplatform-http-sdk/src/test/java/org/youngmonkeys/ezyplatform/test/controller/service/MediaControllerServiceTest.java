@@ -3494,7 +3494,6 @@ public class MediaControllerServiceTest {
         when(mediaUpDownloader.isDownloadSupported()).thenReturn(false);
         when(mediaService.getMediaByName(1L, 2L, "private-video.mp4"))
             .thenReturn(media);
-        when(validMediaCondition.test(media)).thenReturn(true);
         when(
             fileSystemManager.getMediaFilePath(
                 MediaType.VIDEO.getFolder(),
@@ -3550,7 +3549,7 @@ public class MediaControllerServiceTest {
         verify(mediaValidator).validateMediaName("private-video.mp4");
         verify(mediaService).getMediaByName(1L, 2L, "private-video.mp4");
         verify(mediaService, never()).isAccessToOwnerOnlyByMediaId(media.getId());
-        verify(validMediaCondition).test(media);
+        verify(validMediaCondition, never()).test(any());
         verify(eventHandlerManager, times(2)).handleEvent(eventCaptor.capture());
         verify(fileSystemManager).getMediaFilePath(
             MediaType.VIDEO.getFolder(),
@@ -3594,8 +3593,6 @@ public class MediaControllerServiceTest {
         );
         inOrder.verify(mediaValidator).validateMediaName("private-video.mp4");
         inOrder.verify(mediaService).getMediaByName(1L, 2L, "private-video.mp4");
-        inOrder.verify(validMediaCondition).test(media);
-        inOrder.verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
         inOrder.verify(eventHandlerManager, times(2)).handleEvent(any(MediaDownloadEvent.class));
         inOrder.verify(fileSystemManager).getMediaFilePath(
             MediaType.VIDEO.getFolder(),
@@ -3699,7 +3696,7 @@ public class MediaControllerServiceTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    public void isAccessibleMediaWhenPrivateAndOwnerButConditionFailsTest() {
+    public void isAccessibleMediaWhenPrivateAndOwnerShouldSkipConditionTest() {
         // given
         Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
         MediaModel media = MediaModel.builder()
@@ -3707,7 +3704,6 @@ public class MediaControllerServiceTest {
             .publicMedia(false)
             .ownerUserId(200L)
             .build();
-        when(validMediaCondition.test(media)).thenReturn(false);
 
         // when
         boolean actual = instance.isAccessibleMedia(
@@ -3719,8 +3715,7 @@ public class MediaControllerServiceTest {
         );
 
         // then
-        Asserts.assertFalse(actual);
-        verify(validMediaCondition).test(media);
+        Asserts.assertTrue(actual);
         verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
@@ -3795,7 +3790,6 @@ public class MediaControllerServiceTest {
             .ownerUserId(200L)
             .ownerAdminId(300L)
             .build();
-        when(validMediaCondition.test(media)).thenReturn(true);
 
         // when
         boolean actual = instance.isAccessibleMedia(
@@ -3808,7 +3802,6 @@ public class MediaControllerServiceTest {
 
         // then
         Asserts.assertTrue(actual);
-        verify(validMediaCondition).test(media);
         verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
@@ -3823,7 +3816,6 @@ public class MediaControllerServiceTest {
             .ownerUserId(200L)
             .ownerAdminId(300L)
             .build();
-        when(validMediaCondition.test(media)).thenReturn(true);
 
         // when
         boolean actual = instance.isAccessibleMedia(
@@ -3836,7 +3828,6 @@ public class MediaControllerServiceTest {
 
         // then
         Asserts.assertTrue(actual);
-        verify(validMediaCondition).test(media);
         verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
