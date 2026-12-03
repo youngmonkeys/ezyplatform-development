@@ -28,6 +28,7 @@ import java.util.Properties;
 
 import static com.tvd12.ezyfox.io.EzyLists.filter;
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
+import static java.lang.Math.max;
 import static java.nio.file.Files.exists;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PROPERTY_NAME_EZYPLATFORM_HOME;
 import static org.youngmonkeys.ezyplatform.io.FolderProxy.listFolders;
@@ -123,7 +124,7 @@ public interface FileSystemManager {
 
     default long getDiskUsedSpace() {
         File ezyHomePath = getEzyHomePath().getAbsoluteFile();
-        return Math.max(
+        return max(
             0L,
             ezyHomePath.getTotalSpace() - ezyHomePath.getFreeSpace()
         );
@@ -143,8 +144,8 @@ public interface FileSystemManager {
         if (totalSpace <= 0L) {
             return 0D;
         }
-        long usedSpace = Math.max(0L, totalSpace - ezyHomePath.getFreeSpace())
-            + Math.max(0L, additionalSize);
+        long usedSpace = max(0L, totalSpace - ezyHomePath.getFreeSpace())
+            + max(0L, additionalSize);
         return usedSpace * 100D / totalSpace;
     }
 

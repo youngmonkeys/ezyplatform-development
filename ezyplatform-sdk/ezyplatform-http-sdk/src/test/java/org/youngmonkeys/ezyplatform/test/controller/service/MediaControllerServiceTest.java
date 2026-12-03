@@ -5957,7 +5957,7 @@ public class MediaControllerServiceTest {
         );
         Asserts.assertEquals(
             Arrays.asList(mediaFolder.list()),
-            Collections.singletonList("cover.png")
+            Arrays.asList("cover.png")
         );
         Asserts.assertTrue(
             Arrays.equals(Files.readAllBytes(mediaFilePath.toPath()), oldContent)
