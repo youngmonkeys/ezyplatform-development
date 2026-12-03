@@ -26,6 +26,7 @@ import org.youngmonkeys.ezyplatform.service.SettingService;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -66,7 +67,108 @@ public class SettingServiceTest {
         Asserts.assertEquals(fullUriActual, fullUri);
     }
 
+    @Test
+    public void getMaxDiskUsagePercentageWhenNotSetShouldReturnDefaultTest() {
+        // given
+        InternalSettingService internalSettingService = new InternalSettingService();
+
+        // when
+        int actual = internalSettingService.getMaxDiskUsagePercentage();
+
+        // then
+        Asserts.assertEquals(actual, 95);
+        Asserts.assertEquals(
+            actual,
+            CommonConstants.DEFAULT_MAX_DISK_USAGE_PERCENTAGE
+        );
+    }
+
+    @Test
+    public void getMaxDiskUsagePercentageWhenSetShouldReturnSavedValueTest() {
+        // given
+        InternalSettingService internalSettingService = new InternalSettingService();
+        internalSettingService.settingValues.put(
+            CommonConstants.SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE,
+            "80"
+        );
+
+        // when
+        int actual = internalSettingService.getMaxDiskUsagePercentage();
+
+        // then
+        Asserts.assertEquals(actual, 80);
+    }
+
+    @Test
+    public void getMaxDiskUsagePercentageWhenZeroShouldMeanUnlimitedTest() {
+        // given
+        InternalSettingService internalSettingService = new InternalSettingService();
+        internalSettingService.settingValues.put(
+            CommonConstants.SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE,
+            "0"
+        );
+
+        // when
+        int actual = internalSettingService.getMaxDiskUsagePercentage();
+
+        // then
+        Asserts.assertEquals(actual, 0);
+    }
+
+    @Test
+    public void getMaxDiskUsagePercentageWhenBoundaryShouldKeepValueTest() {
+        // given
+        InternalSettingService internalSettingService = new InternalSettingService();
+        internalSettingService.settingValues.put(
+            CommonConstants.SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE,
+            "100"
+        );
+
+        // when
+        int actual = internalSettingService.getMaxDiskUsagePercentage();
+
+        // then
+        Asserts.assertEquals(actual, 100);
+    }
+
+    @Test
+    public void getMaxDiskUsagePercentageWhenOutOfRangeShouldReturnDefaultTest() {
+        // given
+        InternalSettingService internalSettingService = new InternalSettingService();
+
+        for (String value : new String[] {"-1", "101", "1000"}) {
+            internalSettingService.settingValues.put(
+                CommonConstants.SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE,
+                value
+            );
+
+            // when
+            int actual = internalSettingService.getMaxDiskUsagePercentage();
+
+            // then
+            Asserts.assertEquals(actual, 95);
+        }
+    }
+
+    @Test
+    public void getMaxDiskUsagePercentageWhenNotNumberShouldReturnDefaultTest() {
+        // given
+        InternalSettingService internalSettingService = new InternalSettingService();
+        internalSettingService.settingValues.put(
+            CommonConstants.SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE,
+            "ninety"
+        );
+
+        // when
+        int actual = internalSettingService.getMaxDiskUsagePercentage();
+
+        // then
+        Asserts.assertEquals(actual, 95);
+    }
+
     private static class InternalSettingService implements SettingService {
+
+        private final Map<String, String> settingValues = new HashMap<>();
 
         @Override
         public void watchLastUpdatedTime(
@@ -103,7 +205,7 @@ public class SettingServiceTest {
 
         @Override
         public Optional<String> getSettingValue(String settingName) {
-            return Optional.empty();
+            return Optional.ofNullable(settingValues.get(settingName));
         }
 
         @Override

@@ -28,8 +28,10 @@ import java.util.Properties;
 
 import static com.tvd12.ezyfox.io.EzyLists.filter;
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
+import static java.lang.Math.max;
 import static java.nio.file.Files.exists;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PROPERTY_NAME_EZYPLATFORM_HOME;
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.ZERO_LONG;
 import static org.youngmonkeys.ezyplatform.io.FolderProxy.listFolders;
 
 public interface FileSystemManager {
@@ -115,6 +117,37 @@ public interface FileSystemManager {
             getUploadFolder().toString(),
             containerFolder
         ).toFile();
+    }
+
+    default long getDiskTotalSpace() {
+        return getEzyHomePath().getAbsoluteFile().getTotalSpace();
+    }
+
+    default long getDiskUsedSpace() {
+        File ezyHomePath = getEzyHomePath().getAbsoluteFile();
+        return max(
+            ZERO_LONG,
+            ezyHomePath.getTotalSpace() - ezyHomePath.getFreeSpace()
+        );
+    }
+
+    default long getDiskFreeSpace() {
+        return getEzyHomePath().getAbsoluteFile().getUsableSpace();
+    }
+
+    default double getDiskUsedPercentage() {
+        return getDiskUsedPercentage(ZERO_LONG);
+    }
+
+    default double getDiskUsedPercentage(long additionalSize) {
+        File ezyHomePath = getEzyHomePath().getAbsoluteFile();
+        long totalSpace = ezyHomePath.getTotalSpace();
+        if (totalSpace <= ZERO_LONG) {
+            return 0D;
+        }
+        long usedSpace = max(ZERO_LONG, totalSpace - ezyHomePath.getFreeSpace())
+            + max(ZERO_LONG, additionalSize);
+        return usedSpace * 100D / totalSpace;
     }
 
     static String readConfigAndGetEzyHomePathString() {

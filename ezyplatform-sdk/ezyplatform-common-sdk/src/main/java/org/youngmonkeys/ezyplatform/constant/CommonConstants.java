@@ -223,6 +223,8 @@ public final class CommonConstants {
         = "ezyplatform_media_up_down_loader_name";
     public static final String SETTING_NAME_MAX_REDUCED_IMAGE_FILE_SIZE
         = "ezyplatform_max_upload_reduced_file_size";
+    public static final String SETTING_NAME_MAX_DISK_USAGE_PERCENTAGE
+        = "ezyplatform_max_disk_usage_percentage";
     public static final String SETTING_NAME_KEEP_ORIGINAL_SIZE_IMAGE_FILE
         = "ezyplatform_keep_original_size_image_file";
     public static final String SETTING_NAME_ADMIN_DATE_FORMAT
@@ -265,6 +267,8 @@ public final class CommonConstants {
         = "admin_sso_allowed_origins";
     public static final String SETTING_NAME_ADMIN_LANGUAGE_MESSAGES_MAP
         = "admin_language_messages_map";
+    public static final String SETTING_NAME_ADMIN_ADDITIONAL_PUBLIC_MEDIA_STATUSES
+        = "admin_additional_public_media_statuses";
     public static final String SETTING_NAME_USER_TOKEN_EXPIRED_IN_DAY
         = "user_token_expired_in_day";
     public static final String SETTING_NAME_USER_MAX_LOGIN_FAILURES
@@ -320,6 +324,8 @@ public final class CommonConstants {
     public static final String SETTING_NAME_ADMIN_URL = "admin_url";
     public static final String SETTING_NAME_WEB_URL = "web_url";
     public static final String SETTING_NAME_WEBSOCKET_URL = "websocket_url";
+    public static final String SETTING_NAME_WEB_ADDITIONAL_PUBLIC_MEDIA_STATUSES
+        = "web_additional_public_media_statuses";
     public static final String SETTING_NAME_ENABLE_SUFFIX = "_enable";
     public static final String SETTING_NAME_SOCKET_AUTO_RELOAD_SSL_ENABLE =
         "socket_auto_reload_ssl_enable";
@@ -373,6 +379,7 @@ public final class CommonConstants {
     public static final String DEFAULT_MAX_UPLOAD_FILE_SIZE = "5MB";
     public static final String DEFAULT_MAX_UPLOAD_IMAGE_SIZE = "1MB";
     public static final String DEFAULT_MAX_REDUCED_IMAGE_SIZE = "1MB";
+    public static final int DEFAULT_MAX_DISK_USAGE_PERCENTAGE = 95;
     public static final Set<String> DEFAULT_ACCEPTED_IMAGE_TYPES =
         Collections.unmodifiableSet(
             Sets.newHashSet(

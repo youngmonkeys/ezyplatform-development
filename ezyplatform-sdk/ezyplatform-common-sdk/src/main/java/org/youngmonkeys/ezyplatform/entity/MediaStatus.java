@@ -27,7 +27,8 @@ public enum MediaStatus {
 
     ADDED,
     ARCHIVED,
-    REMOVED;
+    REMOVED,
+    PROTECTED;
 
     public static final Set<String> INVISIBLE_STATUSES =
         Collections.unmodifiableSet(

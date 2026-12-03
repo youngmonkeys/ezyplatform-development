@@ -36,6 +36,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -328,4 +329,8 @@ public interface MediaService {
     boolean isPaymentRequiredByMediaId(long mediaId);
 
     boolean isAccessToOwnerOnlyByMediaId(long mediaId);
+
+    Set<Long> getAccessToOwnerOnlyMediaIds(
+        Collection<Long> mediaIds
+    );
 }

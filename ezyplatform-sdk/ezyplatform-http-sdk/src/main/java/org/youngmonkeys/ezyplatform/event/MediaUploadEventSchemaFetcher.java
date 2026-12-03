@@ -71,6 +71,12 @@ public class MediaUploadEventSchemaFetcher
                                 .name("fileMetadata")
                                 .required(true)
                                 .description("Metadata of the uploaded file.")
+                                .build(),
+                            EventSchema.DataSchema.builder()
+                                .dataType(String.class)
+                                .name("mediaUrl")
+                                .description("The source URL when the media is added from a URL.")
+                                .example("https://example.com/images/logo.png")
                                 .build()
                         )
                     )

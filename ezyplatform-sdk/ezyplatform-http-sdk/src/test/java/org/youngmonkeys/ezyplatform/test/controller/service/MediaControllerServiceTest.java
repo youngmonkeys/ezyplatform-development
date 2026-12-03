@@ -25,6 +25,7 @@ import com.tvd12.ezyfox.stream.EzyInputStreamLoader;
 import com.tvd12.ezyhttp.client.HttpClient;
 import com.tvd12.ezyhttp.client.data.DownloadFileResult;
 import com.tvd12.ezyhttp.core.exception.HttpBadRequestException;
+import com.tvd12.ezyhttp.core.exception.HttpNotAcceptableException;
 import com.tvd12.ezyhttp.core.resources.ResourceDownloadManager;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import com.tvd12.ezyhttp.server.core.resources.FileUploader;
@@ -45,6 +46,7 @@ import org.youngmonkeys.ezyplatform.data.MediaFileSizeReductionResult;
 import org.youngmonkeys.ezyplatform.entity.MediaType;
 import org.youngmonkeys.ezyplatform.entity.UploadAction;
 import org.youngmonkeys.ezyplatform.entity.UploadFrom;
+import org.youngmonkeys.ezyplatform.event.CheckMediaAccessEvent;
 import org.youngmonkeys.ezyplatform.event.EventHandlerManager;
 import org.youngmonkeys.ezyplatform.event.GetMediaDetailsEvent;
 import org.youngmonkeys.ezyplatform.event.GetMediaFilePathEvent;
@@ -116,8 +118,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
 
+import static java.util.Collections.singletonMap;
 import static org.mockito.Matchers.any;
+import static org.mockito.Matchers.anyLong;
 import static org.mockito.Matchers.eq;
+import static org.mockito.Matchers.isA;
 import static org.mockito.Matchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -293,6 +298,28 @@ public class MediaControllerServiceTest {
         Asserts.assertEquals(actual.getFileUploader(), fileUploader);
         Asserts.assertTrue(actual.getTika() != null);
 
+        ArgumentCaptor<MediaUploadEvent> eventCaptor =
+            ArgumentCaptor.forClass(MediaUploadEvent.class);
+        InOrder inOrder = inOrder(
+            mediaValidator,
+            mediaUpDownloaderManager,
+            eventHandlerManager,
+            mediaUpDownloader
+        );
+        inOrder.verify(mediaValidator).validateFilePart(filePart, true);
+        inOrder.verify(mediaUpDownloaderManager)
+            .getMediaUpDownloaderByName("cloud");
+        inOrder.verify(eventHandlerManager).handleEvent(eventCaptor.capture());
+        inOrder.verify(mediaUpDownloader).upload(any(MediaUploadArguments.class));
+        MediaUploadEvent uploadEvent = eventCaptor.getValue();
+        Asserts.assertEquals(uploadEvent.getByAdminId(), 11L);
+        Asserts.assertEquals(uploadEvent.getByUserId(), 22L);
+        Asserts.assertEquals(uploadEvent.getUploadFrom(), "s3");
+        Asserts.assertEquals(uploadEvent.getOwnerAdminId(), 11L);
+        Asserts.assertEquals(uploadEvent.getOwnerUserId(), 22L);
+        Asserts.assertEquals(uploadEvent.getFileMetadata(), fileMetadata);
+        Asserts.assertNull(uploadEvent.getMediaUrl());
+
         verifyNoMoreInteractions(
             request,
             response,
@@ -300,6 +327,165 @@ public class MediaControllerServiceTest {
             fileUploader,
             singletonFactory
         );
+    }
+
+    @Test
+    public void addMediaFromRequestUseMediaUpDownloaderWhenUploadEventRejectedTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        Part filePart = mock(Part.class);
+        FileUploader fileUploader = mock(FileUploader.class);
+        MediaUpDownloader mediaUpDownloader = mock(MediaUpDownloader.class);
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(123L)
+            .build();
+        IllegalStateException rejected =
+            new IllegalStateException("media limit reached");
+        when(settingService.getMaxUploadFileSize()).thenReturn(512L);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("cloud"))
+            .thenReturn(mediaUpDownloader);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(fileUploader);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+        when(mediaUpDownloader.isUploadSupported()).thenReturn(true);
+        when(eventHandlerManager.handleEvent(isA(MediaUploadEvent.class)))
+            .thenThrow(rejected);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.addMedia(
+                request,
+                response,
+                "USER",
+                0L,
+                22L,
+                false,
+                false
+            )
+        );
+
+        // then
+        Asserts.assertEquals(e, rejected);
+        verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("cloud");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(mediaUpDownloader).isUploadSupported();
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(mediaUpDownloader, never()).upload(any());
+        verifyNoMoreInteractions(
+            request,
+            response,
+            mediaUpDownloader,
+            fileUploader,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void addMediaFromRequestWhenFileInvalidShouldNotFindMediaUpDownloaderTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        Part filePart = mock(Part.class);
+        HttpBadRequestException invalidFile = new HttpBadRequestException(
+            singletonMap("file", "invalid")
+        );
+        when(settingService.getMaxUploadFileSize()).thenReturn(512L);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenThrow(invalidFile);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.addMedia(
+                request,
+                response,
+                "USER",
+                0L,
+                22L,
+                false,
+                false
+            )
+        );
+
+        // then
+        Asserts.assertEquals(e, invalidFile);
+        verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMediaUpDownloaderName();
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(mediaUpDownloaderManager, never())
+            .getMediaUpDownloaderByName(any());
+        verify(eventHandlerManager, never()).handleEvent(any());
+        verifyNoMoreInteractions(request, response, singletonFactory);
+    }
+
+    @Test
+    public void addMediaFromRequestWhenUploadDisabledShouldNotSendUploadEventTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        Part filePart = mock(Part.class);
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(123L)
+            .build();
+        when(settingService.getMaxUploadFileSize()).thenReturn(512L);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(null);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.addMedia(
+                request,
+                response,
+                "USER",
+                0L,
+                22L,
+                false,
+                false
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpNotAcceptableException.class);
+        Asserts.assertEquals(
+            ((HttpNotAcceptableException) e).getData(),
+            singletonMap("fileUpload", "disabled")
+        );
+        verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(eventHandlerManager, never()).handleEvent(any());
+        verifyNoMoreInteractions(request, response, singletonFactory);
     }
 
     @Test
@@ -419,6 +605,8 @@ public class MediaControllerServiceTest {
             MediaType.IMAGE.getFolder(),
             "stored-file.png"
         );
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -632,6 +820,8 @@ public class MediaControllerServiceTest {
             MediaType.IMAGE.getFolder(),
             "stored-duplicate.png"
         );
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -792,6 +982,8 @@ public class MediaControllerServiceTest {
             MediaType.IMAGE.getFolder(),
             "stored-first-part.png"
         );
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -916,11 +1108,158 @@ public class MediaControllerServiceTest {
         Asserts.assertEquals(actual.getFileUploader(), fileUploader);
         Asserts.assertTrue(actual.getTika() != null);
 
+        ArgumentCaptor<MediaUploadEvent> eventCaptor =
+            ArgumentCaptor.forClass(MediaUploadEvent.class);
+        InOrder inOrder = inOrder(
+            mediaValidator,
+            mediaUpDownloaderManager,
+            eventHandlerManager,
+            mediaUpDownloader
+        );
+        inOrder.verify(mediaValidator).validateFilePart(filePart, true);
+        inOrder.verify(mediaUpDownloaderManager)
+            .getMediaUpDownloaderByName("cloud");
+        inOrder.verify(eventHandlerManager).handleEvent(eventCaptor.capture());
+        inOrder.verify(mediaUpDownloader).upload(any(MediaUploadArguments.class));
+        MediaUploadEvent uploadEvent = eventCaptor.getValue();
+        Asserts.assertEquals(uploadEvent.getByAdminId(), 33L);
+        Asserts.assertEquals(uploadEvent.getByUserId(), 44L);
+        Asserts.assertEquals(uploadEvent.getUploadFrom(), "s3");
+        Asserts.assertEquals(uploadEvent.getOwnerAdminId(), 11L);
+        Asserts.assertEquals(uploadEvent.getOwnerUserId(), 22L);
+        Asserts.assertEquals(uploadEvent.getMedia(), media);
+        Asserts.assertEquals(uploadEvent.getFileMetadata(), fileMetadata);
+
         verifyNoMoreInteractions(
             request,
             response,
             mediaUpDownloader,
             fileUploader,
+            validMediaCondition,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void replaceMediaFromRequestWhenFileInvalidShouldNotFindMediaUpDownloaderTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        Part filePart = mock(Part.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(456L)
+            .name("image.png")
+            .uploadFrom("USER")
+            .type(MediaType.IMAGE)
+            .ownerUserId(22L)
+            .build();
+        HttpBadRequestException invalidFile = new HttpBadRequestException(
+            singletonMap("file", "invalid")
+        );
+        when(mediaService.getMediaById(456L)).thenReturn(media);
+        when(validMediaCondition.test(media)).thenReturn(true);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenThrow(invalidFile);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.replaceMedia(
+                request,
+                response,
+                0L,
+                22L,
+                456L,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEquals(e, invalidFile);
+        verify(mediaService).getMediaById(456L);
+        verify(validMediaCondition).test(media);
+        verify(settingService).getMediaUpDownloaderName();
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(mediaUpDownloaderManager, never())
+            .getMediaUpDownloaderByName(any());
+        verify(eventHandlerManager, never()).handleEvent(any());
+        verifyNoMoreInteractions(
+            request,
+            response,
+            validMediaCondition,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void replaceMediaFromRequestWhenUploadDisabledShouldNotSendUploadEventTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        Part filePart = mock(Part.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(456L)
+            .name("image.png")
+            .uploadFrom("USER")
+            .type(MediaType.IMAGE)
+            .ownerUserId(22L)
+            .build();
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(123L)
+            .build();
+        when(mediaService.getMediaById(456L)).thenReturn(media);
+        when(validMediaCondition.test(media)).thenReturn(true);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(null);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.replaceMedia(
+                request,
+                response,
+                0L,
+                22L,
+                456L,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpNotAcceptableException.class);
+        Asserts.assertEquals(
+            ((HttpNotAcceptableException) e).getData(),
+            singletonMap("fileUpload", "disabled")
+        );
+        verify(mediaService).getMediaById(456L);
+        verify(validMediaCondition).test(media);
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(eventHandlerManager, never()).handleEvent(any());
+        verifyNoMoreInteractions(
+            request,
+            response,
             validMediaCondition,
             singletonFactory
         );
@@ -1050,6 +1389,8 @@ public class MediaControllerServiceTest {
         );
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1272,6 +1613,8 @@ public class MediaControllerServiceTest {
         );
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1436,6 +1779,8 @@ public class MediaControllerServiceTest {
         );
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -1599,6 +1944,8 @@ public class MediaControllerServiceTest {
         );
         verify(settingService).isAllowKeepingReplacedMedia();
         verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(filePart).getSize();
         verify(fileUploader).accept(
             same(asyncContext),
             same(filePart),
@@ -2312,6 +2659,7 @@ public class MediaControllerServiceTest {
         verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
         verify(fileSystemManager).getMediaFolderPath(MediaType.IMAGE.getFolder());
         verify(mediaService).generateMediaFileName(mediaUrl, "png");
+        verify(settingService, times(2)).getMaxDiskUsagePercentage();
         verify(httpClient).download(
             mediaUrl,
             mediaFolder,
@@ -2323,7 +2671,17 @@ public class MediaControllerServiceTest {
             eq("ADMIN"),
             addMediaCaptor.capture()
         );
-        verify(eventHandlerManager).handleEvent(eventCaptor.capture());
+        verify(eventHandlerManager, times(2)).handleEvent(eventCaptor.capture());
+        InOrder inOrder = inOrder(eventHandlerManager, httpClient);
+        inOrder.verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        inOrder.verify(httpClient).download(
+            mediaUrl,
+            mediaFolder,
+            "stored-logo.png"
+        );
+        inOrder.verify(eventHandlerManager).handleEvent(
+            isA(MediaUploadedEvent.class)
+        );
 
         AddMediaModel addMediaModel = addMediaCaptor.getValue();
         Asserts.assertEquals(addMediaModel.getFileName(), "stored-logo.png");
@@ -2335,10 +2693,30 @@ public class MediaControllerServiceTest {
         Asserts.assertEquals(addMediaModel.getOwnerUserId(), 202L);
         Asserts.assertFalse(addMediaModel.isNotPublic());
 
-        Asserts.assertTrue(
-            eventCaptor.getValue() instanceof MediaUploadedEvent
+        List<Object> events = eventCaptor.getAllValues();
+        Asserts.assertEqualsType(events.get(0), MediaUploadEvent.class);
+        MediaUploadEvent uploadEvent = (MediaUploadEvent) events.get(0);
+        Asserts.assertEquals(uploadEvent.getByAdminId(), 101L);
+        Asserts.assertEquals(uploadEvent.getByUserId(), 202L);
+        Asserts.assertEquals(uploadEvent.getUploadFrom(), "ADMIN");
+        Asserts.assertEquals(uploadEvent.getOwnerAdminId(), 101L);
+        Asserts.assertEquals(uploadEvent.getOwnerUserId(), 202L);
+        Asserts.assertEquals(uploadEvent.getMediaUrl(), mediaUrl);
+        Asserts.assertEquals(
+            uploadEvent.getFileMetadata().getMediaType(),
+            MediaType.IMAGE
         );
-        MediaUploadedEvent event = (MediaUploadedEvent) eventCaptor.getValue();
+        Asserts.assertEquals(
+            uploadEvent.getFileMetadata().getMediaTypeText(),
+            "IMAGE"
+        );
+        Asserts.assertEquals(
+            uploadEvent.getFileMetadata().getExtension(),
+            "png"
+        );
+
+        Asserts.assertEqualsType(events.get(1), MediaUploadedEvent.class);
+        MediaUploadedEvent event = (MediaUploadedEvent) events.get(1);
         Asserts.assertEquals(event.getByAdminId(), 101L);
         Asserts.assertEquals(event.getByUserId(), 202L);
         Asserts.assertEquals(event.getMedia(), media);
@@ -2398,7 +2776,66 @@ public class MediaControllerServiceTest {
         Asserts.assertEquals(arguments.getByUserId(), 202L);
         Asserts.assertTrue(arguments.isNotPublic());
 
+        ArgumentCaptor<MediaUploadEvent> eventCaptor =
+            ArgumentCaptor.forClass(MediaUploadEvent.class);
+        InOrder inOrder = inOrder(eventHandlerManager, mediaUpDownloader);
+        inOrder.verify(eventHandlerManager).handleEvent(eventCaptor.capture());
+        inOrder.verify(mediaUpDownloader).uploadFromUrl(
+            any(MediaUploadFromUrlArguments.class)
+        );
+        MediaUploadEvent uploadEvent = eventCaptor.getValue();
+        Asserts.assertEquals(uploadEvent.getByAdminId(), 101L);
+        Asserts.assertEquals(uploadEvent.getByUserId(), 202L);
+        Asserts.assertEquals(uploadEvent.getUploadFrom(), "ADMIN");
+        Asserts.assertEquals(uploadEvent.getOwnerAdminId(), 101L);
+        Asserts.assertEquals(uploadEvent.getOwnerUserId(), 202L);
+        Asserts.assertEquals(uploadEvent.getMediaUrl(), mediaUrl);
+        Asserts.assertEquals(
+            uploadEvent.getFileMetadata().getMediaType(),
+            MediaType.IMAGE
+        );
+        Asserts.assertEquals(
+            uploadEvent.getFileMetadata().getExtension(),
+            "png"
+        );
+
         verifyNoMoreInteractions(mediaUpDownloader);
+    }
+
+    @Test
+    public void saveMediaFileFromUrlOrThrowWhenUploadEventRejectedTest()
+        throws Exception {
+        // given
+        String mediaUrl = "https://ezyplatform.com/images/logo.png";
+        cachePublicAddressForHost("ezyplatform.com");
+        IllegalStateException rejected =
+            new IllegalStateException("media limit reached");
+        when(eventHandlerManager.handleEvent(isA(MediaUploadEvent.class)))
+            .thenThrow(rejected);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.saveMediaFileFromUrlOrThrow(
+                "USER",
+                0L,
+                202L,
+                SaveMediaFileFromUrlModel.builder()
+                    .mediaType(MediaType.IMAGE.toString())
+                    .mediaUrl(mediaUrl)
+                    .build()
+            )
+        );
+
+        // then
+        Asserts.assertEquals(e, rejected);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verifyNoMoreInteractions(
+            settingService,
+            mediaUpDownloaderManager,
+            fileSystemManager,
+            mediaService,
+            httpClient
+        );
     }
 
     @Test
@@ -3375,6 +3812,7 @@ public class MediaControllerServiceTest {
             .build();
         when(mediaService.getMediaByName(1L, 2L, "downloaded.png"))
             .thenReturn(media);
+        when(validMediaCondition.test(media)).thenReturn(true);
         when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
         when(mediaUpDownloaderManager.getMediaUpDownloaderByName("cloud"))
             .thenReturn(mediaUpDownloader);
@@ -3398,6 +3836,7 @@ public class MediaControllerServiceTest {
         verify(mediaValidator).validateMediaName("downloaded.png");
         verify(mediaService).getMediaByName(1L, 2L, "downloaded.png");
         verify(mediaService).isAccessToOwnerOnlyByMediaId(903L);
+        verify(validMediaCondition).test(media);
         verify(eventHandlerManager).handleEvent(eventCaptor.capture());
         verify(settingService).getMediaUpDownloaderName();
         verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("cloud");
@@ -3440,7 +3879,6 @@ public class MediaControllerServiceTest {
             .build();
         when(mediaService.getMediaByName(0L, 2L, "private.png"))
             .thenReturn(media);
-        when(validMediaCondition.test(media)).thenReturn(false);
 
         // when
         Throwable e = Asserts.assertThrows(() ->
@@ -3455,11 +3893,282 @@ public class MediaControllerServiceTest {
         );
 
         // then
+        ArgumentCaptor<CheckMediaAccessEvent> eventCaptor =
+            ArgumentCaptor.forClass(CheckMediaAccessEvent.class);
         Asserts.assertEqualsType(e, MediaNotFoundException.class);
         verify(mediaValidator).validateMediaName("private.png");
         verify(mediaService).getMediaByName(0L, 2L, "private.png");
-        verify(validMediaCondition).test(media);
+        verify(eventHandlerManager).handleEvent(eventCaptor.capture());
+
+        CheckMediaAccessEvent event = eventCaptor.getValue();
+        Asserts.assertEquals(event.getRequestArguments(), requestArguments);
+        Asserts.assertEquals(event.getByAdminId(), 0L);
+        Asserts.assertEquals(event.getByUserId(), 2L);
+        Asserts.assertEquals(event.getMedia(), media);
+
         verifyNoMoreInteractions(requestArguments, validMediaCondition);
+    }
+
+    @Test
+    public void getMediaByNameWhenMediaNotFoundShouldNotAskHandlersTest() {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        when(mediaService.getMediaByName(0L, 2L, "missing.png"))
+            .thenReturn(null);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.getMediaByName(
+                requestArguments,
+                0L,
+                2L,
+                "missing.png",
+                true,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, MediaNotFoundException.class);
+        verify(mediaValidator).validateMediaName("missing.png");
+        verify(mediaService).getMediaByName(0L, 2L, "missing.png");
+        verify(eventHandlerManager, never()).handleEvent(any());
+        verifyNoMoreInteractions(requestArguments, validMediaCondition);
+    }
+
+    @Test
+    public void getMediaByNameWhenAccessibleShouldNotAskHandlersTest()
+        throws Exception {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        MediaUpDownloader mediaUpDownloader = mock(MediaUpDownloader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(910L)
+            .name("public.png")
+            .type(MediaType.IMAGE)
+            .ownerUserId(3L)
+            .publicMedia(true)
+            .build();
+        when(mediaService.getMediaByName(0L, 2L, "public.png"))
+            .thenReturn(media);
+        when(mediaService.isAccessToOwnerOnlyByMediaId(910L))
+            .thenReturn(false);
+        when(validMediaCondition.test(media)).thenReturn(true);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("cloud"))
+            .thenReturn(mediaUpDownloader);
+        when(mediaUpDownloader.isDownloadSupported()).thenReturn(true);
+
+        // when
+        instance.getMediaByName(
+            requestArguments,
+            0L,
+            2L,
+            "public.png",
+            false,
+            validMediaCondition
+        );
+
+        // then
+        verify(mediaValidator).validateMediaName("public.png");
+        verify(mediaService).getMediaByName(0L, 2L, "public.png");
+        verify(mediaService).isAccessToOwnerOnlyByMediaId(910L);
+        verify(validMediaCondition).test(media);
+        verify(eventHandlerManager, never())
+            .handleEvent(isA(CheckMediaAccessEvent.class));
+        verify(eventHandlerManager)
+            .handleEvent(isA(ValidateMediaOwnerEvent.class));
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("cloud");
+        verify(mediaUpDownloader).isDownloadSupported();
+        verify(mediaUpDownloader).download(any(MediaDownloadArguments.class));
+        verifyNoMoreInteractions(
+            requestArguments,
+            mediaUpDownloader,
+            validMediaCondition
+        );
+    }
+
+    @Test
+    public void getMediaByNameWhenHandlerGrantsAccessShouldDownloadTest()
+        throws Exception {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        MediaUpDownloader mediaUpDownloader = mock(MediaUpDownloader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(907L)
+            .name("chat.png")
+            .type(MediaType.IMAGE)
+            .ownerUserId(3L)
+            .publicMedia(false)
+            .status("PROTECTED")
+            .build();
+        when(mediaService.getMediaByName(0L, 2L, "chat.png"))
+            .thenReturn(media);
+        when(eventHandlerManager.handleEvent(isA(CheckMediaAccessEvent.class)))
+            .thenReturn(Boolean.TRUE);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("cloud"))
+            .thenReturn(mediaUpDownloader);
+        when(mediaUpDownloader.isDownloadSupported()).thenReturn(true);
+
+        // when
+        instance.getMediaByName(
+            requestArguments,
+            0L,
+            2L,
+            "chat.png",
+            false,
+            validMediaCondition
+        );
+
+        // then
+        ArgumentCaptor<Object> eventCaptor =
+            ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<MediaDownloadArguments> argumentsCaptor =
+            ArgumentCaptor.forClass(MediaDownloadArguments.class);
+        verify(mediaValidator).validateMediaName("chat.png");
+        verify(mediaService).getMediaByName(0L, 2L, "chat.png");
+        verify(eventHandlerManager, times(2)).handleEvent(eventCaptor.capture());
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("cloud");
+        verify(mediaUpDownloader).isDownloadSupported();
+        verify(mediaUpDownloader).download(argumentsCaptor.capture());
+
+        List<Object> events = eventCaptor.getAllValues();
+        Asserts.assertEqualsType(events.get(0), CheckMediaAccessEvent.class);
+        Asserts.assertEqualsType(events.get(1), ValidateMediaOwnerEvent.class);
+
+        CheckMediaAccessEvent checkEvent = (CheckMediaAccessEvent) events.get(0);
+        Asserts.assertEquals(checkEvent.getRequestArguments(), requestArguments);
+        Asserts.assertEquals(checkEvent.getByAdminId(), 0L);
+        Asserts.assertEquals(checkEvent.getByUserId(), 2L);
+        Asserts.assertEquals(checkEvent.getMedia(), media);
+
+        ValidateMediaOwnerEvent validateEvent =
+            (ValidateMediaOwnerEvent) events.get(1);
+        Asserts.assertEquals(validateEvent.getByUserId(), 2L);
+        Asserts.assertEquals(validateEvent.getMedia(), media);
+
+        MediaDownloadArguments arguments = argumentsCaptor.getValue();
+        Asserts.assertEquals(arguments.getByUserId(), 2L);
+        Asserts.assertEquals(arguments.getMedia(), media);
+        Asserts.assertEquals(arguments.getRequestedName(), "chat.png");
+
+        InOrder inOrder = inOrder(eventHandlerManager, mediaUpDownloader);
+        inOrder.verify(eventHandlerManager)
+            .handleEvent(isA(CheckMediaAccessEvent.class));
+        inOrder.verify(eventHandlerManager)
+            .handleEvent(isA(ValidateMediaOwnerEvent.class));
+        inOrder.verify(mediaUpDownloader).download(any(MediaDownloadArguments.class));
+
+        verifyNoMoreInteractions(
+            requestArguments,
+            mediaUpDownloader,
+            validMediaCondition
+        );
+    }
+
+    @Test
+    public void getMediaByNameWhenHandlerDeniesAccessShouldNotDownloadTest() {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(908L)
+            .name("chat.png")
+            .type(MediaType.IMAGE)
+            .ownerUserId(3L)
+            .publicMedia(false)
+            .status("PROTECTED")
+            .build();
+        when(mediaService.getMediaByName(0L, 2L, "chat.png"))
+            .thenReturn(media);
+        when(eventHandlerManager.handleEvent(isA(CheckMediaAccessEvent.class)))
+            .thenReturn(Boolean.FALSE);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.getMediaByName(
+                requestArguments,
+                0L,
+                2L,
+                "chat.png",
+                false,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, MediaNotFoundException.class);
+        verify(mediaValidator).validateMediaName("chat.png");
+        verify(mediaService).getMediaByName(0L, 2L, "chat.png");
+        verify(eventHandlerManager).handleEvent(isA(CheckMediaAccessEvent.class));
+        verify(eventHandlerManager, never())
+            .handleEvent(isA(ValidateMediaOwnerEvent.class));
+        verify(settingService, never()).getMediaUpDownloaderName();
+        verifyNoMoreInteractions(requestArguments, validMediaCondition);
+    }
+
+    @Test
+    public void getMediaByNameWhenAccessToOwnerOnlyShouldStillAskHandlersTest()
+        throws Exception {
+        // given
+        RequestArguments requestArguments = mock(RequestArguments.class);
+        MediaUpDownloader mediaUpDownloader = mock(MediaUpDownloader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(909L)
+            .name("owner-only.png")
+            .type(MediaType.IMAGE)
+            .ownerUserId(3L)
+            .publicMedia(true)
+            .build();
+        when(mediaService.getMediaByName(0L, 2L, "owner-only.png"))
+            .thenReturn(media);
+        when(mediaService.isAccessToOwnerOnlyByMediaId(909L))
+            .thenReturn(true);
+        when(eventHandlerManager.handleEvent(isA(CheckMediaAccessEvent.class)))
+            .thenReturn(Boolean.TRUE);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("cloud");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("cloud"))
+            .thenReturn(mediaUpDownloader);
+        when(mediaUpDownloader.isDownloadSupported()).thenReturn(true);
+
+        // when
+        instance.getMediaByName(
+            requestArguments,
+            0L,
+            2L,
+            "owner-only.png",
+            false,
+            validMediaCondition
+        );
+
+        // then
+        verify(mediaValidator).validateMediaName("owner-only.png");
+        verify(mediaService).getMediaByName(0L, 2L, "owner-only.png");
+        verify(mediaService).isAccessToOwnerOnlyByMediaId(909L);
+        verify(eventHandlerManager).handleEvent(isA(CheckMediaAccessEvent.class));
+        verify(eventHandlerManager)
+            .handleEvent(isA(ValidateMediaOwnerEvent.class));
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("cloud");
+        verify(mediaUpDownloader).isDownloadSupported();
+        verify(mediaUpDownloader).download(any(MediaDownloadArguments.class));
+        verifyNoMoreInteractions(
+            requestArguments,
+            mediaUpDownloader,
+            validMediaCondition
+        );
     }
 
     @SuppressWarnings("unchecked")
@@ -3478,6 +4187,7 @@ public class MediaControllerServiceTest {
             .id(904L)
             .name("private-video.mp4")
             .type(MediaType.VIDEO)
+            .ownerUserId(2L)
             .publicMedia(false)
             .build();
         File mediaFilePath = File.createTempFile("get-media-by-name-", ".mp4");
@@ -3493,7 +4203,6 @@ public class MediaControllerServiceTest {
         when(mediaUpDownloader.isDownloadSupported()).thenReturn(false);
         when(mediaService.getMediaByName(1L, 2L, "private-video.mp4"))
             .thenReturn(media);
-        when(validMediaCondition.test(media)).thenReturn(true);
         when(
             fileSystemManager.getMediaFilePath(
                 MediaType.VIDEO.getFolder(),
@@ -3548,8 +4257,8 @@ public class MediaControllerServiceTest {
         verify(mediaUpDownloader).isDownloadSupported();
         verify(mediaValidator).validateMediaName("private-video.mp4");
         verify(mediaService).getMediaByName(1L, 2L, "private-video.mp4");
-        verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
-        verify(validMediaCondition).test(media);
+        verify(mediaService, never()).isAccessToOwnerOnlyByMediaId(media.getId());
+        verify(validMediaCondition, never()).test(any());
         verify(eventHandlerManager, times(2)).handleEvent(eventCaptor.capture());
         verify(fileSystemManager).getMediaFilePath(
             MediaType.VIDEO.getFolder(),
@@ -3593,8 +4302,6 @@ public class MediaControllerServiceTest {
         );
         inOrder.verify(mediaValidator).validateMediaName("private-video.mp4");
         inOrder.verify(mediaService).getMediaByName(1L, 2L, "private-video.mp4");
-        inOrder.verify(validMediaCondition).test(media);
-        inOrder.verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
         inOrder.verify(eventHandlerManager, times(2)).handleEvent(any(MediaDownloadEvent.class));
         inOrder.verify(fileSystemManager).getMediaFilePath(
             MediaType.VIDEO.getFolder(),
@@ -3643,14 +4350,69 @@ public class MediaControllerServiceTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    public void isAccessibleMediaWhenPrivateNotExposedAndConditionFailsTest() {
+    public void isAccessibleNotNullMediaWhenOwnerTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(960L)
+            .publicMedia(false)
+            .ownerUserId(1L)
+            .build();
+
+        // when
+        boolean actual = instance.isAccessibleNotNullMedia(
+            0L,
+            1L,
+            media,
+            false,
+            validMediaCondition
+        );
+
+        // then
+        Asserts.assertTrue(actual);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isAccessibleNotNullMediaWhenPublicAndConditionPassesTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(961L)
+            .publicMedia(true)
+            .ownerUserId(200L)
+            .build();
+        when(mediaService.isAccessToOwnerOnlyByMediaId(961L))
+            .thenReturn(false);
+        when(validMediaCondition.test(media)).thenReturn(true);
+
+        // when
+        boolean actual = instance.isAccessibleNotNullMedia(
+            0L,
+            1L,
+            media,
+            false,
+            validMediaCondition
+        );
+
+        // then
+        Asserts.assertTrue(actual);
+        verify(mediaService).isAccessToOwnerOnlyByMediaId(961L);
+        verify(validMediaCondition).test(media);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isAccessibleMediaWhenPrivateNotExposedAndNotOwnerTest() {
         // given
         Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
         MediaModel media = MediaModel.builder()
             .id(950L)
             .publicMedia(false)
+            .ownerUserId(200L)
             .build();
-        when(validMediaCondition.test(media)).thenReturn(false);
 
         // when
         boolean actual = instance.isAccessibleMedia(
@@ -3663,9 +4425,62 @@ public class MediaControllerServiceTest {
 
         // then
         Asserts.assertFalse(actual);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isAccessibleMediaWhenPrivateExposedAndNotOwnerTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(956L)
+            .publicMedia(false)
+            .ownerUserId(200L)
+            .build();
+        when(mediaService.isAccessToOwnerOnlyByMediaId(media.getId()))
+            .thenReturn(false);
+        when(validMediaCondition.test(media)).thenReturn(true);
+
+        // when
+        boolean actual = instance.isAccessibleMedia(
+            1L,
+            0L,
+            media,
+            true,
+            validMediaCondition
+        );
+
+        // then
+        Asserts.assertTrue(actual);
+        verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
         verify(validMediaCondition).test(media);
-        verify(mediaService, never()).isAccessToOwnerOnlyByMediaId(media.getId());
-        verifyNoMoreInteractions(mediaService);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isAccessibleMediaWhenPrivateAndOwnerShouldSkipConditionTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(957L)
+            .publicMedia(false)
+            .ownerUserId(200L)
+            .build();
+
+        // when
+        boolean actual = instance.isAccessibleMedia(
+            0L,
+            200L,
+            media,
+            false,
+            validMediaCondition
+        );
+
+        // then
+        Asserts.assertTrue(actual);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
     @SuppressWarnings("unchecked")
@@ -3680,6 +4495,7 @@ public class MediaControllerServiceTest {
             .build();
         when(mediaService.isAccessToOwnerOnlyByMediaId(media.getId()))
             .thenReturn(false);
+        when(validMediaCondition.test(media)).thenReturn(true);
 
         // when
         boolean actual = instance.isAccessibleMedia(
@@ -3693,6 +4509,37 @@ public class MediaControllerServiceTest {
         // then
         Asserts.assertTrue(actual);
         verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
+        verify(validMediaCondition).test(media);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isAccessibleMediaWhenPublicAndConditionFailsTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(958L)
+            .publicMedia(true)
+            .ownerUserId(200L)
+            .build();
+        when(mediaService.isAccessToOwnerOnlyByMediaId(media.getId()))
+            .thenReturn(false);
+        when(validMediaCondition.test(media)).thenReturn(false);
+
+        // when
+        boolean actual = instance.isAccessibleMedia(
+            0L,
+            999L,
+            media,
+            false,
+            validMediaCondition
+        );
+
+        // then
+        Asserts.assertFalse(actual);
+        verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
+        verify(validMediaCondition).test(media);
         verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
@@ -3707,8 +4554,6 @@ public class MediaControllerServiceTest {
             .ownerUserId(200L)
             .ownerAdminId(300L)
             .build();
-        when(mediaService.isAccessToOwnerOnlyByMediaId(media.getId()))
-            .thenReturn(true);
 
         // when
         boolean actual = instance.isAccessibleMedia(
@@ -3721,7 +4566,6 @@ public class MediaControllerServiceTest {
 
         // then
         Asserts.assertTrue(actual);
-        verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
         verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
@@ -3736,8 +4580,6 @@ public class MediaControllerServiceTest {
             .ownerUserId(200L)
             .ownerAdminId(300L)
             .build();
-        when(mediaService.isAccessToOwnerOnlyByMediaId(media.getId()))
-            .thenReturn(true);
 
         // when
         boolean actual = instance.isAccessibleMedia(
@@ -3750,7 +4592,6 @@ public class MediaControllerServiceTest {
 
         // then
         Asserts.assertTrue(actual);
-        verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
         verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
@@ -3807,6 +4648,41 @@ public class MediaControllerServiceTest {
         // then
         Asserts.assertFalse(actual);
         verify(mediaService).isAccessToOwnerOnlyByMediaId(media.getId());
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isManageableMediaWhenMediaNullTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+
+        // when
+        boolean actual = instance.isManageableMedia(null, validMediaCondition);
+
+        // then
+        Asserts.assertFalse(actual);
+        verifyNoMoreInteractions(mediaService, validMediaCondition);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void isManageableMediaShouldNotGrantPublicMediaTest() {
+        // given
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(959L)
+            .publicMedia(true)
+            .ownerUserId(200L)
+            .build();
+        when(validMediaCondition.test(media)).thenReturn(false);
+
+        // when
+        boolean actual = instance.isManageableMedia(media, validMediaCondition);
+
+        // then
+        Asserts.assertFalse(actual);
+        verify(validMediaCondition).test(media);
         verifyNoMoreInteractions(mediaService, validMediaCondition);
     }
 
@@ -4507,8 +5383,8 @@ public class MediaControllerServiceTest {
         );
 
         // then
-        ArgumentCaptor<MediaAddedEvent> eventCaptor =
-            ArgumentCaptor.forClass(MediaAddedEvent.class);
+        ArgumentCaptor<Object> eventCaptor =
+            ArgumentCaptor.forClass(Object.class);
 
         verify(mediaValidator).validate(request);
         verify(mediaService).generateMediaFileName(
@@ -4524,12 +5400,34 @@ public class MediaControllerServiceTest {
             true
         );
         verify(mediaService).addMedia("ADMIN", addMediaModel);
-        verify(eventHandlerManager).handleEvent(eventCaptor.capture());
+        verify(eventHandlerManager, times(2)).handleEvent(eventCaptor.capture());
 
         Asserts.assertEquals(actual, media);
-        Asserts.assertEquals(eventCaptor.getValue().getMedia(), media);
-        Asserts.assertEquals(eventCaptor.getValue().getByAdminId(), 111L);
-        Asserts.assertEquals(eventCaptor.getValue().getByUserId(), 222L);
+        List<Object> events = eventCaptor.getAllValues();
+        Asserts.assertEqualsType(events.get(0), MediaUploadEvent.class);
+        MediaUploadEvent uploadEvent = (MediaUploadEvent) events.get(0);
+        Asserts.assertEquals(uploadEvent.getByAdminId(), 111L);
+        Asserts.assertEquals(uploadEvent.getByUserId(), 222L);
+        Asserts.assertEquals(uploadEvent.getUploadFrom(), "ADMIN");
+        Asserts.assertEquals(uploadEvent.getOwnerAdminId(), 111L);
+        Asserts.assertEquals(uploadEvent.getOwnerUserId(), 222L);
+        Asserts.assertEquals(
+            uploadEvent.getMediaUrl(),
+            "https://cdn.example.com/banner.png"
+        );
+        Asserts.assertEquals(
+            uploadEvent.getFileMetadata().getMediaType(),
+            MediaType.IMAGE
+        );
+        Asserts.assertEquals(
+            uploadEvent.getFileMetadata().getExtension(),
+            "png"
+        );
+        Asserts.assertEqualsType(events.get(1), MediaAddedEvent.class);
+        MediaAddedEvent addedEvent = (MediaAddedEvent) events.get(1);
+        Asserts.assertEquals(addedEvent.getMedia(), media);
+        Asserts.assertEquals(addedEvent.getByAdminId(), 111L);
+        Asserts.assertEquals(addedEvent.getByUserId(), 222L);
         Asserts.assertEquals(request.getOriginalName(), null);
 
         InOrder inOrder = inOrder(
@@ -4539,6 +5437,9 @@ public class MediaControllerServiceTest {
             eventHandlerManager
         );
         inOrder.verify(mediaValidator).validate(request);
+        inOrder.verify(eventHandlerManager).handleEvent(
+            isA(MediaUploadEvent.class)
+        );
         inOrder.verify(mediaService).generateMediaFileName(
             "https://cdn.example.com/banner.png",
             "image"
@@ -4610,7 +5511,8 @@ public class MediaControllerServiceTest {
             true
         );
         verify(mediaService).addMedia("ADMIN", addMediaModel);
-        verify(eventHandlerManager).handleEvent(any(MediaAddedEvent.class));
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(eventHandlerManager).handleEvent(isA(MediaAddedEvent.class));
         verify(mediaService)
             .saveMediaOriginalNameMetaIfNotExists(910L, "banner.png");
 
@@ -4842,6 +5744,483 @@ public class MediaControllerServiceTest {
         Asserts.assertEquals(actual.getMediaTypeText(), "AVATAR");
         Asserts.assertEquals(actual.getMediaFolder(), "avatars");
         verifyNoMoreInteractions(singletonFactory);
+    }
+
+    @Test
+    public void validateMaxDiskUsageWhenUnlimitedShouldNotReadDiskTest() {
+        // given
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(0);
+
+        // when
+        instance.validateMaxDiskUsage(Long.MAX_VALUE);
+
+        // then
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager, never()).getDiskUsedPercentage(anyLong());
+    }
+
+    @Test
+    public void validateMaxDiskUsageWhenUnderLimitShouldPassTest() {
+        // given
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(95);
+        when(fileSystemManager.getDiskUsedPercentage(1024L)).thenReturn(94.99D);
+
+        // when
+        instance.validateMaxDiskUsage(1024L);
+
+        // then
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(1024L);
+    }
+
+    @Test
+    public void validateMaxDiskUsageWhenReachLimitExactlyShouldPassTest() {
+        // given
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(95);
+        when(fileSystemManager.getDiskUsedPercentage(1024L)).thenReturn(95D);
+
+        // when
+        instance.validateMaxDiskUsage(1024L);
+
+        // then
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(1024L);
+    }
+
+    @Test
+    public void validateMaxDiskUsageWhenExceedLimitShouldThrowDiskUsageExceededTest() {
+        // given
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(95);
+        when(fileSystemManager.getDiskUsedPercentage(1024L)).thenReturn(95.01D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.validateMaxDiskUsage(1024L)
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(1024L);
+    }
+
+    @Test
+    public void addMediaFromRequestWhenDiskUsageExceededShouldNotStoreFileTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        Part filePart = mock(Part.class);
+        FileUploader fileUploader = mock(FileUploader.class);
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(500L)
+            .build();
+        when(settingService.getMaxUploadFileSize()).thenReturn(2048L);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(fileUploader);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+        when(filePart.getSize()).thenReturn(500L);
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(90);
+        when(fileSystemManager.getDiskUsedPercentage(500L)).thenReturn(90.5D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.addMedia(
+                request,
+                response,
+                "local",
+                101L,
+                202L,
+                false,
+                false
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(filePart).getSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(500L);
+        verify(fileSystemManager, never()).getMediaFilePath(
+            any(String.class),
+            any(String.class)
+        );
+        verify(mediaService, never()).addMedia(
+            any(String.class),
+            any(AddMediaModel.class)
+        );
+        verifyNoMoreInteractions(
+            request,
+            response,
+            filePart,
+            fileUploader,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void replaceMediaFromRequestWhenDiskUsageExceededShouldCountKeptOldFileTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        AsyncContext asyncContext = mock(AsyncContext.class);
+        Part filePart = mock(Part.class);
+        FileUploader fileUploader = mock(FileUploader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(654L)
+            .name("cover.png")
+            .uploadFrom("local")
+            .type(MediaType.IMAGE)
+            .ownerAdminId(111L)
+            .build();
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(100L)
+            .build();
+        File mediaFolder = Files.createTempDirectory("replace-media-disk-").toFile();
+        mediaFolder.deleteOnExit();
+        File mediaFilePath = new File(mediaFolder, "cover.png");
+        mediaFilePath.deleteOnExit();
+        byte[] oldContent = "old-content".getBytes(StandardCharsets.UTF_8);
+        Files.write(mediaFilePath.toPath(), oldContent);
+        long expectedAdditionalSize = 100L + oldContent.length;
+
+        when(mediaService.getMediaById(654L)).thenReturn(media);
+        when(validMediaCondition.test(media)).thenReturn(true);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(fileUploader);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+        when(request.getAsyncContext()).thenReturn(asyncContext);
+        when(
+            fileSystemManager.getMediaFilePath(
+                MediaType.IMAGE.getFolder(),
+                "cover.png"
+            )
+        ).thenReturn(mediaFilePath);
+        when(settingService.isAllowKeepingReplacedMedia()).thenReturn(true);
+        when(filePart.getSize()).thenReturn(100L);
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(80);
+        when(fileSystemManager.getDiskUsedPercentage(expectedAdditionalSize))
+            .thenReturn(85D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.replaceMedia(
+                request,
+                response,
+                77L,
+                88L,
+                654L,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        Asserts.assertEquals(
+            Arrays.asList(mediaFolder.list()),
+            Arrays.asList("cover.png")
+        );
+        Asserts.assertTrue(
+            Arrays.equals(Files.readAllBytes(mediaFilePath.toPath()), oldContent)
+        );
+        verify(mediaService).getMediaById(654L);
+        verify(validMediaCondition).test(media);
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(request).getAsyncContext();
+        verify(fileSystemManager).getMediaFilePath(
+            MediaType.IMAGE.getFolder(),
+            "cover.png"
+        );
+        verify(settingService).isAllowKeepingReplacedMedia();
+        verify(filePart).getSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(expectedAdditionalSize);
+        verify(mediaService, never()).saveMediaReplacedFileNameIfNotExists(
+            anyLong(),
+            any(String.class)
+        );
+        verifyNoMoreInteractions(
+            request,
+            response,
+            asyncContext,
+            filePart,
+            fileUploader,
+            validMediaCondition,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void replaceMediaFromRequestWhenNotKeepingOldFileShouldCountOnlyNewFileTest()
+        throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        AsyncContext asyncContext = mock(AsyncContext.class);
+        Part filePart = mock(Part.class);
+        FileUploader fileUploader = mock(FileUploader.class);
+        @SuppressWarnings("unchecked")
+        Predicate<MediaModel> validMediaCondition = mock(Predicate.class);
+        MediaModel media = MediaModel.builder()
+            .id(654L)
+            .name("cover.png")
+            .uploadFrom("local")
+            .type(MediaType.IMAGE)
+            .ownerAdminId(111L)
+            .build();
+        FileMetadata fileMetadata = FileMetadata.builder()
+            .mimeType("image/png")
+            .extension("png")
+            .mediaType(MediaType.IMAGE)
+            .fileSize(100L)
+            .build();
+        File mediaFilePath = File.createTempFile("replace-media-disk-", ".png");
+        mediaFilePath.deleteOnExit();
+        Files.write(
+            mediaFilePath.toPath(),
+            "old-content".getBytes(StandardCharsets.UTF_8)
+        );
+
+        when(mediaService.getMediaById(654L)).thenReturn(media);
+        when(validMediaCondition.test(media)).thenReturn(true);
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(singletonFactory.getSingletonCast(FileUploader.class))
+            .thenReturn(fileUploader);
+        when(request.getPart("file")).thenReturn(filePart);
+        when(mediaValidator.validateFilePart(filePart, false))
+            .thenReturn(fileMetadata);
+        when(request.getAsyncContext()).thenReturn(asyncContext);
+        when(
+            fileSystemManager.getMediaFilePath(
+                MediaType.IMAGE.getFolder(),
+                "cover.png"
+            )
+        ).thenReturn(mediaFilePath);
+        when(settingService.isAllowKeepingReplacedMedia()).thenReturn(false);
+        when(filePart.getSize()).thenReturn(100L);
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(80);
+        when(fileSystemManager.getDiskUsedPercentage(100L)).thenReturn(81D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.replaceMedia(
+                request,
+                response,
+                77L,
+                88L,
+                654L,
+                validMediaCondition
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        verify(mediaService).getMediaById(654L);
+        verify(validMediaCondition).test(media);
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(singletonFactory).getSingletonCast(FileUploader.class);
+        verify(singletonFactory).getSingletonsOf(MediaTypeResolver.class);
+        verify(request).getPart("file");
+        verify(mediaValidator).validateFilePart(filePart, false);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(request).getAsyncContext();
+        verify(fileSystemManager).getMediaFilePath(
+            MediaType.IMAGE.getFolder(),
+            "cover.png"
+        );
+        verify(settingService).isAllowKeepingReplacedMedia();
+        verify(filePart).getSize();
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(100L);
+        verifyNoMoreInteractions(
+            request,
+            response,
+            asyncContext,
+            filePart,
+            fileUploader,
+            validMediaCondition,
+            singletonFactory
+        );
+    }
+
+    @Test
+    public void saveMediaFileFromUrlOrThrowWhenDiskUsageExceededShouldNotDownloadTest()
+        throws Exception {
+        // given
+        String mediaUrl = "https://ezyplatform.com/images/logo.png";
+        cachePublicAddressForHost("ezyplatform.com");
+        File mediaFolder = Files.createTempDirectory(
+            "save-media-from-url-disk-"
+        ).toFile();
+        mediaFolder.deleteOnExit();
+
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(fileSystemManager.getMediaFolderPath(MediaType.IMAGE.getFolder()))
+            .thenReturn(mediaFolder);
+        when(mediaService.generateMediaFileName(mediaUrl, "png"))
+            .thenReturn("stored-logo.png");
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(90);
+        when(fileSystemManager.getDiskUsedPercentage(ZERO_LONG)).thenReturn(92D);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.saveMediaFileFromUrlOrThrow(
+                "ADMIN",
+                101L,
+                202L,
+                SaveMediaFileFromUrlModel.builder()
+                    .mediaType(MediaType.IMAGE.toString())
+                    .mediaUrl(mediaUrl)
+                    .build()
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        Asserts.assertEquals(mediaFolder.list().length, 0);
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(fileSystemManager).getMediaFolderPath(MediaType.IMAGE.getFolder());
+        verify(mediaService).generateMediaFileName(mediaUrl, "png");
+        verify(settingService).getMaxDiskUsagePercentage();
+        verify(fileSystemManager).getDiskUsedPercentage(ZERO_LONG);
+        verify(httpClient, never()).download(
+            any(String.class),
+            any(File.class),
+            any(String.class)
+        );
+        verify(mediaService, never()).addMedia(
+            any(String.class),
+            any(AddMediaModel.class)
+        );
+    }
+
+    @Test
+    public void saveMediaFileFromUrlOrThrowWhenDiskUsageExceededAfterDownloadShouldDeleteFileTest()
+        throws Exception {
+        // given
+        String mediaUrl = "https://ezyplatform.com/images/logo.png";
+        cachePublicAddressForHost("ezyplatform.com");
+        File mediaFolder = Files.createTempDirectory(
+            "save-media-from-url-disk-"
+        ).toFile();
+        mediaFolder.deleteOnExit();
+        File mediaFile = new File(mediaFolder, "stored-logo.png");
+        mediaFile.deleteOnExit();
+
+        when(settingService.getMediaUpDownloaderName()).thenReturn("local");
+        when(mediaUpDownloaderManager.getMediaUpDownloaderByName("local"))
+            .thenReturn(null);
+        when(fileSystemManager.getMediaFolderPath(MediaType.IMAGE.getFolder()))
+            .thenReturn(mediaFolder);
+        when(mediaService.generateMediaFileName(mediaUrl, "png"))
+            .thenReturn("stored-logo.png");
+        when(settingService.getMaxDiskUsagePercentage()).thenReturn(90);
+        when(fileSystemManager.getDiskUsedPercentage(ZERO_LONG))
+            .thenReturn(89D, 91D);
+        when(
+            httpClient.download(
+                mediaUrl,
+                mediaFolder,
+                "stored-logo.png"
+            )
+        )
+            .thenAnswer(answer -> {
+                Files.write(mediaFile.toPath(), pngFileBytes());
+                return new DownloadFileResult("logo.png", "stored-logo.png");
+            });
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.saveMediaFileFromUrlOrThrow(
+                "ADMIN",
+                101L,
+                202L,
+                SaveMediaFileFromUrlModel.builder()
+                    .mediaType(MediaType.IMAGE.toString())
+                    .mediaUrl(mediaUrl)
+                    .build()
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            singletonMap("diskUsage", "exceeded")
+        );
+        Asserts.assertFalse(mediaFile.exists());
+        verify(eventHandlerManager).handleEvent(isA(MediaUploadEvent.class));
+        verify(settingService).getMediaUpDownloaderName();
+        verify(mediaUpDownloaderManager).getMediaUpDownloaderByName("local");
+        verify(fileSystemManager).getMediaFolderPath(MediaType.IMAGE.getFolder());
+        verify(mediaService).generateMediaFileName(mediaUrl, "png");
+        verify(settingService, times(2)).getMaxDiskUsagePercentage();
+        verify(fileSystemManager, times(2)).getDiskUsedPercentage(ZERO_LONG);
+        verify(httpClient).download(
+            mediaUrl,
+            mediaFolder,
+            "stored-logo.png"
+        );
+        verify(mediaService, never()).addMedia(
+            any(String.class),
+            any(AddMediaModel.class)
+        );
     }
 
     private static byte[] pngFileBytes() {
