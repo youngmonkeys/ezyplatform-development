@@ -40,7 +40,9 @@ public final class MediaTypes {
             return builtInMediaType.getFolder();
         }
         if (isCustomMediaType(mediaType)) {
-            return mediaType.toLowerCase(Locale.ROOT) + "s";
+            return mediaType
+                .toLowerCase(Locale.ROOT)
+                .replace('_', '-') + "s";
         }
         return MediaType.FILE.getFolder();
     }

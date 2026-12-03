@@ -5619,7 +5619,7 @@ public class MediaControllerServiceTest {
 
         // then
         Asserts.assertEquals(actual.getMediaTypeText(), "MODEL_3D");
-        Asserts.assertEquals(actual.getMediaFolder(), "model_3ds");
+        Asserts.assertEquals(actual.getMediaFolder(), "model-3ds");
         Asserts.assertEquals(actual.getMediaType(), MediaType.FILE);
         Asserts.assertEquals(actual.getMimeType(), "model/gltf-binary");
         Asserts.assertEquals(actual.getExtension(), "glb");
