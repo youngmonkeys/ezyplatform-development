@@ -165,6 +165,7 @@ public class MediaValidator {
         boolean avatar
     ) throws IOException {
         long fileSize = ZERO_LONG;
+        String fileName = null;
         String extension = null;
         String mimeType = null;
         MediaType mediaTypeEnum = null;
@@ -172,7 +173,7 @@ public class MediaValidator {
         if (filePart == null) {
             errors.put("file", "invalid");
         } else {
-            String fileName = filePart.getSubmittedFileName();
+            fileName = filePart.getSubmittedFileName();
             if (isBlank(fileName)) {
                 errors.put("fileName", "invalid");
             }
@@ -217,6 +218,7 @@ public class MediaValidator {
         return FileMetadata.builder()
             .mimeType(mimeType)
             .fileSize(fileSize)
+            .submittedFileName(fileName)
             .extension(getExtensionOfMimeType(mimeType, extension))
             .mediaType(mediaTypeEnum)
             .build();
