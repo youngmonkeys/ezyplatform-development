@@ -16,9 +16,15 @@
 
 package org.youngmonkeys.ezyplatform.service;
 
+import org.youngmonkeys.ezyplatform.entity.AccessTokenStorageMode;
+
 public interface AdminAccessTokenService {
 
     String generateAccessToken(long adminId);
 
     long extractAdminId(String accessToken);
+
+    default AccessTokenStorageMode getAccessTokenStorageMode() {
+        return AccessTokenStorageMode.HASH;
+    }
 }

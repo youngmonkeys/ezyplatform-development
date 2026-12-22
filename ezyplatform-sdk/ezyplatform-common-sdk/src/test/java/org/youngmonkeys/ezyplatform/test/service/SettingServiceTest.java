@@ -21,6 +21,7 @@ import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.util.RandomUtil;
 import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.constant.CommonConstants;
+import org.youngmonkeys.ezyplatform.entity.AccessTokenStorageMode;
 import org.youngmonkeys.ezyplatform.model.SettingValueDataTypeModel;
 import org.youngmonkeys.ezyplatform.service.SettingService;
 
@@ -32,6 +33,33 @@ import java.util.Optional;
 import java.util.Set;
 
 public class SettingServiceTest {
+
+    @Test
+    public void getAccessTokenStorageModeTest() {
+        // given
+        InternalSettingService internalSettingService = new InternalSettingService();
+
+        // when
+        AccessTokenStorageMode defaultMode =
+            internalSettingService.getAccessTokenStorageMode();
+        internalSettingService.settingValues.put(
+            CommonConstants.SETTING_NAME_ACCESS_TOKEN_STORAGE_MODE,
+            "PLAIN"
+        );
+        AccessTokenStorageMode plainMode =
+            internalSettingService.getAccessTokenStorageMode();
+        internalSettingService.settingValues.put(
+            CommonConstants.SETTING_NAME_ACCESS_TOKEN_STORAGE_MODE,
+            "invalid"
+        );
+        AccessTokenStorageMode invalidMode =
+            internalSettingService.getAccessTokenStorageMode();
+
+        // then
+        Asserts.assertEquals(defaultMode, AccessTokenStorageMode.HASH);
+        Asserts.assertEquals(plainMode, AccessTokenStorageMode.PLAIN);
+        Asserts.assertEquals(invalidMode, AccessTokenStorageMode.HASH);
+    }
 
     @Test
     public void resolveAdminUriTest() {

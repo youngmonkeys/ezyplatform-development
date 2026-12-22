@@ -17,15 +17,27 @@
 package org.youngmonkeys.ezyplatform.repo;
 
 import com.tvd12.ezydata.database.EzyDatabaseRepository;
+import com.tvd12.ezydata.database.annotation.EzyQuery;
 import org.youngmonkeys.ezyplatform.entity.AdminAccessToken;
 
 import java.util.Collection;
+import java.util.List;
 
 public interface AdminAccessTokenRepository
     extends EzyDatabaseRepository<Long, AdminAccessToken> {
 
+    @Deprecated
     void deleteByToken(
         String accessToken
+    );
+
+    void deleteByTokenIn(
+        Collection<String> tokens
+    );
+
+    void deleteByTokenInAndAdminId(
+        Collection<String> tokens,
+        long adminId
     );
 
     void deleteByTokenAndAdminId(
@@ -46,7 +58,23 @@ public interface AdminAccessTokenRepository
         String tokenType
     );
 
+    @Deprecated
     AdminAccessToken findByToken(
         String accessToken
+    );
+
+    List<AdminAccessToken> findByTokenIn(
+        Collection<String> tokens
+    );
+
+    @EzyQuery(
+        "SELECT e FROM AdminAccessToken e " +
+            "WHERE e.adminId = ?0 " +
+            "AND e.tokenType = ?1 " +
+            "ORDER BY e.id DESC"
+    )
+    AdminAccessToken findLatestByAdminIdAndTokenType(
+        long adminId,
+        String tokenType
     );
 }

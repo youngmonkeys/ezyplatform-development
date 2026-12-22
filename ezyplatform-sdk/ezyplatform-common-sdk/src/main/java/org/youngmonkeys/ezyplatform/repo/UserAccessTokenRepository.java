@@ -17,15 +17,27 @@
 package org.youngmonkeys.ezyplatform.repo;
 
 import com.tvd12.ezydata.database.EzyDatabaseRepository;
+import com.tvd12.ezydata.database.annotation.EzyQuery;
 import org.youngmonkeys.ezyplatform.entity.UserAccessToken;
 
 import java.util.Collection;
+import java.util.List;
 
 public interface UserAccessTokenRepository
     extends EzyDatabaseRepository<Long, UserAccessToken> {
 
+    @Deprecated
     void deleteByToken(
         String accessToken
+    );
+
+    void deleteByTokenIn(
+        Collection<String> tokens
+    );
+
+    void deleteByTokenInAndUserId(
+        Collection<String> tokens,
+        long userId
     );
 
     void deleteByTokenAndUserId(
@@ -46,7 +58,23 @@ public interface UserAccessTokenRepository
         String tokenType
     );
 
+    @Deprecated
     UserAccessToken findByToken(
         String accessToken
+    );
+
+    List<UserAccessToken> findByTokenIn(
+        Collection<String> tokens
+    );
+
+    @EzyQuery(
+        "SELECT e FROM UserAccessToken e " +
+            "WHERE e.userId = ?0 " +
+            "AND e.tokenType = ?1 " +
+            "ORDER BY e.id DESC"
+    )
+    UserAccessToken findLatestByUserIdAndTokenType(
+        long userId,
+        String tokenType
     );
 }

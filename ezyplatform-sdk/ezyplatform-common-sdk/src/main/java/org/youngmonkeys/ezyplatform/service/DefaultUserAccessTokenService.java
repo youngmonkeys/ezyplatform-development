@@ -17,6 +17,7 @@
 package org.youngmonkeys.ezyplatform.service;
 
 import com.tvd12.ezyfox.security.EzyBase64;
+import org.youngmonkeys.ezyplatform.entity.AccessTokenStorageMode;
 import org.youngmonkeys.ezyplatform.util.AccessTokens;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,6 +28,8 @@ import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME
 public class DefaultUserAccessTokenService
     implements UserAccessTokenService {
 
+    private final SettingService settingService;
+
     private static final AtomicBoolean WATCHED =
         new AtomicBoolean();
     private static final AtomicReference<byte[]> ENCRYPTION_KEY =
@@ -35,6 +38,7 @@ public class DefaultUserAccessTokenService
     public DefaultUserAccessTokenService(
         SettingService settingService
     ) {
+        this.settingService = settingService;
         if (WATCHED.compareAndSet(Boolean.FALSE, Boolean.TRUE)) {
             watchLastEncryptionKeyUpdatedTime(settingService);
         }
@@ -62,6 +66,11 @@ public class DefaultUserAccessTokenService
             userId,
             ENCRYPTION_KEY.get()
         );
+    }
+
+    @Override
+    public AccessTokenStorageMode getAccessTokenStorageMode() {
+        return settingService.getAccessTokenStorageMode();
     }
 
     @Override
