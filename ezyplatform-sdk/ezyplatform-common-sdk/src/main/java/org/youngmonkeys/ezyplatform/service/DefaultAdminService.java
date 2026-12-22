@@ -104,6 +104,30 @@ public class DefaultAdminService implements AdminService {
         return entityToModelConverter.toModel(entity, accessToken);
     }
 
+    public void removeAdminAccessToken(
+        String accessToken
+    ) {
+        List<String> lookupTokens = toLookupTokens(accessToken);
+        if (lookupTokens.isEmpty()) {
+            return;
+        }
+        accessTokenRepository.deleteByTokenIn(lookupTokens);
+    }
+
+    public void removeAdminAccessToken(
+        long adminId,
+        String accessToken
+    ) {
+        List<String> lookupTokens = toLookupTokens(accessToken);
+        if (lookupTokens.isEmpty()) {
+            return;
+        }
+        accessTokenRepository.deleteByTokenInAndAdminId(
+            lookupTokens,
+            adminId
+        );
+    }
+
     protected AdminAccessToken getAccessTokenEntityByAccessToken(
         String accessToken
     ) {
