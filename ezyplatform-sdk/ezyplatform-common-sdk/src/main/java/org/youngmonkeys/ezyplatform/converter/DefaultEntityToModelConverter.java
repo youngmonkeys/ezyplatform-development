@@ -111,7 +111,7 @@ public class DefaultEntityToModelConverter {
     public AdminAccessTokenModel toModel(AdminAccessToken entity) {
         return toModel(
             entity,
-            entity != null ? entity.getToken() : null
+            entity != null ? entity.getToken() : NULL_STRING
         );
     }
 
@@ -198,7 +198,7 @@ public class DefaultEntityToModelConverter {
     public UserAccessTokenModel toModel(UserAccessToken entity) {
         return toModel(
             entity,
-            entity != null ? entity.getToken() : null
+            entity != null ? entity.getToken() : NULL_STRING
         );
     }
 
