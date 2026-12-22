@@ -28,6 +28,7 @@ import org.youngmonkeys.ezyplatform.exception.UserAccessTokenExpiredException;
 import org.youngmonkeys.ezyplatform.exception.UserInvalidAccessTokenException;
 import org.youngmonkeys.ezyplatform.exception.UserNotFoundException;
 import org.youngmonkeys.ezyplatform.exception.UserWaiting2FaAccessTokenException;
+import org.youngmonkeys.ezyplatform.manager.AccessTokenTypeManager;
 import org.youngmonkeys.ezyplatform.model.UserAccessTokenModel;
 import org.youngmonkeys.ezyplatform.model.UserModel;
 import org.youngmonkeys.ezyplatform.model.UserNameModel;
@@ -57,6 +58,9 @@ import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static com.tvd12.ezyfox.util.Next.limit;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.NULL_STRING;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.ZERO_LONG;
+import static org.youngmonkeys.ezyplatform.util.AccessTokenStorages.pickHashedFirst;
+import static org.youngmonkeys.ezyplatform.util.AccessTokenStorages.toLookupTokens;
+import static org.youngmonkeys.ezyplatform.util.AccessTokenStorages.toStoredToken;
 import static org.youngmonkeys.ezyplatform.util.StringConverters.trimOrNull;
 
 @SuppressWarnings("MethodCount")
@@ -78,20 +82,55 @@ public class DefaultUserService implements UserService {
         TimeUnit tokenExpiredTimeUnit,
         String status
     ) {
-        String token = accessTokenService.generateAccessToken(
+        return issueUserAccessToken(
+            userId,
+            tokenType,
+            status,
+            tokenExpiredTime,
+            tokenExpiredTimeUnit,
+            AccessTokenTypeManager.getInstance().isHashedTokenType(tokenType)
+        );
+    }
+
+    public UserAccessTokenModel issueUserAccessToken(
+        long userId,
+        String tokenType,
+        String status,
+        long tokenExpiredTime,
+        TimeUnit tokenExpiredTimeUnit,
+        boolean hashed
+    ) {
+        String accessToken = accessTokenService.generateAccessToken(
             userId
         );
-        UserAccessToken accessToken = modelToEntityConverter
+        UserAccessToken entity = modelToEntityConverter
             .toUserAccessTokenEntity(
                 userId,
-                token,
+                toStoredToken(
+                    accessToken,
+                    hashed,
+                    accessTokenService.getAccessTokenStorageMode()
+                ),
                 tokenType,
                 tokenExpiredTime,
                 tokenExpiredTimeUnit,
                 status
             );
-        accessTokenRepository.save(accessToken);
-        return entityToModelConverter.toModel(accessToken);
+        accessTokenRepository.save(entity);
+        return entityToModelConverter.toModel(entity, accessToken);
+    }
+
+    protected UserAccessToken getAccessTokenEntityByAccessToken(
+        String accessToken
+    ) {
+        List<String> lookupTokens = toLookupTokens(accessToken);
+        if (lookupTokens.isEmpty()) {
+            return null;
+        }
+        return pickHashedFirst(
+            accessTokenRepository.findByTokenIn(lookupTokens),
+            UserAccessToken::getToken
+        );
     }
 
     public void updateUserEmail(
@@ -133,21 +172,23 @@ public class DefaultUserService implements UserService {
     public void removeUserAccessToken(
         String accessToken
     ) {
-        if (accessToken == null) {
+        List<String> lookupTokens = toLookupTokens(accessToken);
+        if (lookupTokens.isEmpty()) {
             return;
         }
-        accessTokenRepository.deleteByToken(accessToken);
+        accessTokenRepository.deleteByTokenIn(lookupTokens);
     }
 
     public void removeUserAccessToken(
         long userId,
         String accessToken
     ) {
-        if (accessToken == null) {
+        List<String> lookupTokens = toLookupTokens(accessToken);
+        if (lookupTokens.isEmpty()) {
             return;
         }
-        accessTokenRepository.deleteByTokenAndUserId(
-            accessToken,
+        accessTokenRepository.deleteByTokenInAndUserId(
+            lookupTokens,
             userId
         );
     }
@@ -428,7 +469,7 @@ public class DefaultUserService implements UserService {
     ) {
         if (accessToken != null) {
             UserAccessToken entity =
-                accessTokenRepository.findByToken(accessToken);
+                getAccessTokenEntityByAccessToken(accessToken);
             if (entity != null
                 && tokenTypes.contains(entity.getTokenType())
                 && !AccessTokenStatus.WAITING_2FA.equalsValue(entity.getStatus())
@@ -467,9 +508,8 @@ public class DefaultUserService implements UserService {
         String accessToken
     ) {
         return entityToModelConverter.toModel(
-            accessTokenRepository.findByToken(
-                accessToken
-            )
+            getAccessTokenEntityByAccessToken(accessToken),
+            accessToken
         );
     }
 
@@ -484,7 +524,8 @@ public class DefaultUserService implements UserService {
                 accessToken,
                 tokenTypes,
                 verifyStatus
-            )
+            ),
+            accessToken
         );
     }
 
@@ -500,7 +541,7 @@ public class DefaultUserService implements UserService {
         if (userId <= ZERO_LONG) {
             throw new UserInvalidAccessTokenException(accessToken);
         }
-        UserAccessToken entity = accessTokenRepository.findByToken(
+        UserAccessToken entity = getAccessTokenEntityByAccessToken(
             accessToken
         );
         if (entity == null) {

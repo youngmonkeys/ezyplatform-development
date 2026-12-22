@@ -109,13 +109,23 @@ public class DefaultEntityToModelConverter {
     }
 
     public AdminAccessTokenModel toModel(AdminAccessToken entity) {
+        return toModel(
+            entity,
+            entity != null ? entity.getToken() : null
+        );
+    }
+
+    public AdminAccessTokenModel toModel(
+        AdminAccessToken entity,
+        String accessToken
+    ) {
         if (entity == null) {
             return null;
         }
         return AdminAccessTokenModel.builder()
             .id(entity.getId())
             .adminId(entity.getAdminId())
-            .accessToken(entity.getToken())
+            .accessToken(accessToken)
             .renewalCount(entity.getRenewalCount())
             .tokenType(entity.getTokenType())
             .status(entity.getStatus())
@@ -186,13 +196,23 @@ public class DefaultEntityToModelConverter {
     }
 
     public UserAccessTokenModel toModel(UserAccessToken entity) {
+        return toModel(
+            entity,
+            entity != null ? entity.getToken() : null
+        );
+    }
+
+    public UserAccessTokenModel toModel(
+        UserAccessToken entity,
+        String accessToken
+    ) {
         if (entity == null) {
             return null;
         }
         return UserAccessTokenModel.builder()
             .id(entity.getId())
             .userId(entity.getUserId())
-            .accessToken(entity.getToken())
+            .accessToken(accessToken)
             .renewalCount(entity.getRenewalCount())
             .tokenType(entity.getTokenType())
             .status(entity.getStatus())

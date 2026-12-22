@@ -33,8 +33,12 @@ import org.youngmonkeys.ezyplatform.repo.UserRepository;
 import org.youngmonkeys.ezyplatform.service.DefaultUserService;
 import org.youngmonkeys.ezyplatform.service.UserAccessTokenService;
 import org.youngmonkeys.ezyplatform.time.ClockProxy;
+import org.youngmonkeys.ezyplatform.util.AccessTokens;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 import static org.mockito.Mockito.*;
 
@@ -98,9 +102,13 @@ public class DefaultUserServiceTest {
         userAccessToken.setTokenType(AccessTokenType.ACCESS_TOKEN.toString());
         userAccessToken.setStatus(AccessTokenStatus.ACTIVATED.toString());
         userAccessToken.setExpiredAt(now.plusDays(1));
+        List<String> lookupTokens = Arrays.asList(
+            AccessTokens.hashAccessToken(accessToken),
+            accessToken
+        );
         when(
-            userAccessTokenRepository.findByToken(accessToken)
-        ).thenReturn(userAccessToken);
+            userAccessTokenRepository.findByTokenIn(lookupTokens)
+        ).thenReturn(Collections.singletonList(userAccessToken));
 
         when(
             userAccessTokenService.extractUserId(accessToken)
@@ -116,7 +124,7 @@ public class DefaultUserServiceTest {
 
         verify(
             userAccessTokenRepository, times(1)
-        ).findByToken(accessToken);
+        ).findByTokenIn(lookupTokens);
 
         verify(
             userAccessTokenService, times(1)
