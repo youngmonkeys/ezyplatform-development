@@ -21,6 +21,9 @@ import com.tvd12.ezyfox.io.EzyLongs;
 import com.tvd12.ezyfox.security.EzyAesCrypt;
 import com.tvd12.ezyfox.security.EzySHA256;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.*;
 import static org.youngmonkeys.ezyplatform.util.Hexes.decodeLowercaseHex;
@@ -105,6 +108,22 @@ public final class AccessTokens {
     public static boolean isHashedAccessToken(String storedToken) {
         return storedToken != null
             && storedToken.startsWith(HASHED_ACCESS_TOKEN_PREFIX);
+    }
+
+    public static boolean matchesAccessToken(
+        String accessToken,
+        String storedToken
+    ) {
+        if (isBlank(accessToken) || isBlank(storedToken)) {
+            return false;
+        }
+        String expectedToken = isHashedAccessToken(storedToken)
+            ? hashAccessToken(accessToken)
+            : accessToken;
+        return MessageDigest.isEqual(
+            expectedToken.getBytes(StandardCharsets.UTF_8),
+            storedToken.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     public static String toResponseAccessToken(String storedToken) {

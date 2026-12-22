@@ -696,6 +696,14 @@ public class DefaultUserService implements UserService {
         return userRepository.countByStatus(status);
     }
 
+    protected String toStoredSecret(String secret) {
+        return toStoredToken(
+            secret,
+            true,
+            accessTokenService.getAccessTokenStorageMode()
+        );
+    }
+
     protected User getUserEntityByIdOrThrow(long userId) {
         User entity = userRepository.findById(userId);
         if (entity == null) {

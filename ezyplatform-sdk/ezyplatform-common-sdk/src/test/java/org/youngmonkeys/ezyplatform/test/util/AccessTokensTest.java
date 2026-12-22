@@ -156,6 +156,48 @@ public class AccessTokensTest {
     }
 
     @Test
+    public void matchesAccessTokenTest() {
+        // given
+        byte[] key = EzyAesCrypt.randomKey();
+        String token = AccessTokens.generateAccessToken(
+            "user",
+            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+            key
+        );
+        String otherToken = AccessTokens.generateAccessToken(
+            "user",
+            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+            key
+        );
+        String hashedToken = AccessTokens.hashAccessToken(token);
+
+        // when
+        // then
+        assert AccessTokens.matchesAccessToken(token, hashedToken);
+        assert AccessTokens.matchesAccessToken(token, token);
+        assert !AccessTokens.matchesAccessToken(otherToken, hashedToken);
+        assert !AccessTokens.matchesAccessToken(otherToken, token);
+        assert !AccessTokens.matchesAccessToken(hashedToken, hashedToken);
+        assert !AccessTokens.matchesAccessToken(token.toUpperCase(), token);
+    }
+
+    @Test
+    public void matchesBlankAccessTokenTest() {
+        // given
+        String token = "abc";
+        String hashedToken = AccessTokens.hashAccessToken(token);
+
+        // when
+        // then
+        assert !AccessTokens.matchesAccessToken(null, hashedToken);
+        assert !AccessTokens.matchesAccessToken("", token);
+        assert !AccessTokens.matchesAccessToken(" ", token);
+        assert !AccessTokens.matchesAccessToken(token, null);
+        assert !AccessTokens.matchesAccessToken(token, "");
+        assert !AccessTokens.matchesAccessToken(null, null);
+    }
+
+    @Test
     public void toResponseAccessTokenTest() {
         // given
         String token = "abc";
