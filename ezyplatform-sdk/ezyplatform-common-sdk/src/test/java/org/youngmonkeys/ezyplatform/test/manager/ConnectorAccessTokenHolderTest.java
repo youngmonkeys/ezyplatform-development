@@ -28,8 +28,6 @@ import org.youngmonkeys.ezyplatform.time.ClockProxy;
 import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
 
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 public class ConnectorAccessTokenHolderTest {
@@ -40,7 +38,7 @@ public class ConnectorAccessTokenHolderTest {
     private ConnectorAccessTokenHolder instance;
 
     private static final long ADMIN_ID = 50L;
-    private static final long NOW = 1_000_000L;
+    private static final long NOW = 1_800_000_000_000L;
     private static final long DAY = TimeUnit.DAYS.toMillis(1);
     private static final String TOKEN_TYPE = "SOCKET_TOKEN";
 

@@ -197,7 +197,7 @@ public class DefaultUserServiceAccessTokenTest {
         // then
         Asserts.assertEquals(ownerId, OWNER_ID);
         Asserts.assertEquals(entity.getToken(), RAW_TOKEN);
-        verify(accessTokenRepository, never()).save(any());
+        verify(accessTokenRepository, never()).save(any(UserAccessToken.class));
     }
 
     @Test
