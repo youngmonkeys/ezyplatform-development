@@ -156,6 +156,20 @@ public class AccessTokensTest {
     }
 
     @Test
+    public void toResponseAccessTokenTest() {
+        // given
+        String token = "abc";
+
+        // when
+        // then
+        Asserts.assertEquals(AccessTokens.toResponseAccessToken(token), token);
+        Asserts.assertNull(
+            AccessTokens.toResponseAccessToken(AccessTokens.hashAccessToken(token))
+        );
+        Asserts.assertNull(AccessTokens.toResponseAccessToken(null));
+    }
+
+    @Test
     public void extractSourceIdZero() {
         // given
         byte[] key = EzyAesCrypt.randomKey();

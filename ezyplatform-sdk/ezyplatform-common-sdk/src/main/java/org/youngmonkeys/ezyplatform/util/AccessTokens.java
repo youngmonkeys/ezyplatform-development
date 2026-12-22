@@ -107,6 +107,10 @@ public final class AccessTokens {
             && storedToken.startsWith(HASHED_ACCESS_TOKEN_PREFIX);
     }
 
+    public static String toResponseAccessToken(String storedToken) {
+        return isHashedAccessToken(storedToken) ? NULL_STRING : storedToken;
+    }
+
     public static String extractBearerToken(
         String text
     ) {
