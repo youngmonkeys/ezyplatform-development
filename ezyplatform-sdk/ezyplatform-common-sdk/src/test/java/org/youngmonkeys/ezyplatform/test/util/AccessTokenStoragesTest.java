@@ -95,6 +95,19 @@ public class AccessTokenStoragesTest {
     }
 
     @Test
+    public void toLookupTokensOfStoredHashTest() {
+        // given
+        String storedHash = AccessTokens.hashAccessToken(RAW_TOKEN);
+
+        // when
+        // then
+        Asserts.assertEquals(
+            AccessTokenStorages.toLookupTokens(storedHash),
+            Collections.singletonList(AccessTokens.hashAccessToken(storedHash))
+        );
+    }
+
+    @Test
     public void pickHashedFirstTest() {
         // given
         AdminAccessToken rawEntity = newAdminAccessToken(RAW_TOKEN);

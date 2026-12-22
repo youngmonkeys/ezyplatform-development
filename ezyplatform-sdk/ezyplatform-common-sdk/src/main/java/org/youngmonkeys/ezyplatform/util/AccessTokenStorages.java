@@ -50,6 +50,9 @@ public final class AccessTokenStorages {
         if (isBlank(accessToken)) {
             return Collections.emptyList();
         }
+        if (isHashedAccessToken(accessToken)) {
+            return Collections.singletonList(hashAccessToken(accessToken));
+        }
         return Arrays.asList(
             hashAccessToken(accessToken),
             accessToken
