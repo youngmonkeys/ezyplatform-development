@@ -16,9 +16,11 @@
 
 package org.youngmonkeys.ezyplatform.exception;
 
+import static org.youngmonkeys.ezyplatform.util.AccessTokens.toLogAccessToken;
+
 public class UserAccessTokenExpiredException extends RuntimeException {
 
     public UserAccessTokenExpiredException(String accessToken) {
-        super("access token expired: " + accessToken);
+        super("access token expired: " + toLogAccessToken(accessToken));
     }
 }

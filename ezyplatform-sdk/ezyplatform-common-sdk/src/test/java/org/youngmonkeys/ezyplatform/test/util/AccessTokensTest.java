@@ -20,6 +20,10 @@ import com.tvd12.ezyfox.security.EzyAesCrypt;
 import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.performance.Performance;
 import org.testng.annotations.Test;
+import org.youngmonkeys.ezyplatform.exception.AdminAccessTokenExpiredException;
+import org.youngmonkeys.ezyplatform.exception.AdminInvalidAccessTokenException;
+import org.youngmonkeys.ezyplatform.exception.UserAccessTokenExpiredException;
+import org.youngmonkeys.ezyplatform.exception.UserInvalidAccessTokenException;
 import org.youngmonkeys.ezyplatform.util.AccessTokens;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -249,5 +253,41 @@ public class AccessTokensTest {
             tokenFromInvalidBearerValue,
             "Authorization: Bearer " + accessToken
         );
+    }
+
+    @Test
+    public void toLogAccessTokenTest() {
+        // given
+        String accessToken = "0123456789abcdef0123456789abcdef";
+
+        // when
+        String logToken = AccessTokens.toLogAccessToken(accessToken);
+        String shortLogToken = AccessTokens.toLogAccessToken("0123");
+
+        // then
+        Asserts.assertEquals(logToken, "01234567***");
+        Asserts.assertEquals(shortLogToken, "***");
+        Asserts.assertNull(AccessTokens.toLogAccessToken(null));
+        Asserts.assertEquals(AccessTokens.toLogAccessToken(""), "");
+    }
+
+    @Test
+    public void accessTokenExceptionMessagesDoNotContainTokenTest() {
+        // given
+        String accessToken = "0123456789abcdef0123456789abcdef";
+
+        // when
+        String[] messages = {
+            new AdminAccessTokenExpiredException(accessToken).getMessage(),
+            new UserAccessTokenExpiredException(accessToken).getMessage(),
+            new AdminInvalidAccessTokenException(accessToken).getMessage(),
+            new UserInvalidAccessTokenException(accessToken).getMessage()
+        };
+
+        // then
+        for (String message : messages) {
+            Asserts.assertFalse(message.contains(accessToken));
+            Asserts.assertTrue(message.endsWith(": 01234567***"));
+        }
     }
 }

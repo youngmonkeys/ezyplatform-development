@@ -16,9 +16,11 @@
 
 package org.youngmonkeys.ezyplatform.exception;
 
+import static org.youngmonkeys.ezyplatform.util.AccessTokens.toLogAccessToken;
+
 public class UserInvalidAccessTokenException extends RuntimeException {
 
     public UserInvalidAccessTokenException(String accessToken) {
-        super("invalid access token: " + accessToken);
+        super("invalid access token: " + toLogAccessToken(accessToken));
     }
 }

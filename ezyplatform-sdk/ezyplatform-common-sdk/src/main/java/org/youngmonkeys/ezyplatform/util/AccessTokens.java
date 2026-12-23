@@ -33,6 +33,7 @@ public final class AccessTokens {
 
     public static final int HEADER_LENGTH = 64;
     public static final String HASHED_ACCESS_TOKEN_PREFIX = "sha256_";
+    public static final int LOG_VISIBLE_LENGTH = 8;
 
     private AccessTokens() {}
 
@@ -124,6 +125,16 @@ public final class AccessTokens {
             expectedToken.getBytes(StandardCharsets.UTF_8),
             storedToken.getBytes(StandardCharsets.UTF_8)
         );
+    }
+
+    public static String toLogAccessToken(String accessToken) {
+        if (isBlank(accessToken)) {
+            return accessToken;
+        }
+        if (accessToken.length() <= LOG_VISIBLE_LENGTH) {
+            return "***";
+        }
+        return accessToken.substring(ZERO, LOG_VISIBLE_LENGTH) + "***";
     }
 
     public static String toResponseAccessToken(String storedToken) {
