@@ -20,6 +20,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.AllArgsConstructor;
 import org.youngmonkeys.ezyplatform.constant.CommonConstants;
+import org.youngmonkeys.ezyplatform.entity.AdminAccessToken;
 import org.youngmonkeys.ezyplatform.entity.AdminActivityHistory;
 import org.youngmonkeys.ezyplatform.entity.AdminMeta;
 import org.youngmonkeys.ezyplatform.entity.AdminRole;
@@ -383,6 +384,28 @@ public class DefaultModelToEntityConverter {
         entity.setDataType(dataType);
         entity.setDataId(dataId);
         mergeToEntity(model, entity);
+        return entity;
+    }
+
+    public AdminAccessToken toAdminAccessTokenEntity(
+        long adminId,
+        String token,
+        String tokenType,
+        long tokenExpiredTime,
+        TimeUnit tokenExpiredTimeUnit,
+        String status
+    ) {
+        LocalDateTime now = clock.nowDateTime();
+        LocalDateTime expiredAt = now.plusSeconds(
+            tokenExpiredTimeUnit.toSeconds(tokenExpiredTime)
+        );
+        AdminAccessToken entity = new AdminAccessToken();
+        entity.setToken(token);
+        entity.setAdminId(adminId);
+        entity.setTokenType(tokenType);
+        entity.setStatus(status);
+        entity.setCreatedAt(now);
+        entity.setExpiredAt(expiredAt);
         return entity;
     }
 

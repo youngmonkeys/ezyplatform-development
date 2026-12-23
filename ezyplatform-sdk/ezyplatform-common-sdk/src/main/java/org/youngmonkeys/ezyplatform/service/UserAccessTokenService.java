@@ -16,9 +16,15 @@
 
 package org.youngmonkeys.ezyplatform.service;
 
+import org.youngmonkeys.ezyplatform.entity.AccessTokenStorageMode;
+
 public interface UserAccessTokenService {
 
     String generateAccessToken(long userId);
 
     long extractUserId(String accessToken);
+
+    default AccessTokenStorageMode getAccessTokenStorageMode() {
+        return AccessTokenStorageMode.HASH;
+    }
 }

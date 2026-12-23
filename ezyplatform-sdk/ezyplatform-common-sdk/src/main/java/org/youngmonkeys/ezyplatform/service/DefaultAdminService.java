@@ -19,12 +19,14 @@ package org.youngmonkeys.ezyplatform.service;
 import com.tvd12.ezyfox.io.EzyStrings;
 import lombok.AllArgsConstructor;
 import org.youngmonkeys.ezyplatform.converter.DefaultEntityToModelConverter;
+import org.youngmonkeys.ezyplatform.converter.DefaultModelToEntityConverter;
 import org.youngmonkeys.ezyplatform.converter.DefaultResultToModelConverter;
 import org.youngmonkeys.ezyplatform.entity.AccessTokenStatus;
 import org.youngmonkeys.ezyplatform.entity.AdminAccessToken;
 import org.youngmonkeys.ezyplatform.exception.AdminAccessTokenExpiredException;
 import org.youngmonkeys.ezyplatform.exception.AdminInvalidAccessTokenException;
 import org.youngmonkeys.ezyplatform.exception.AdminWaiting2FaAccessTokenException;
+import org.youngmonkeys.ezyplatform.manager.AccessTokenTypeManager;
 import org.youngmonkeys.ezyplatform.model.*;
 import org.youngmonkeys.ezyplatform.repo.AdminAccessTokenRepository;
 import org.youngmonkeys.ezyplatform.repo.AdminRepository;
@@ -36,11 +38,15 @@ import org.youngmonkeys.ezyplatform.time.ClockProxy;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tvd12.ezyfox.io.EzyMaps.newHashMap;
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.ZERO_LONG;
+import static org.youngmonkeys.ezyplatform.util.AccessTokenStorages.pickHashedFirst;
+import static org.youngmonkeys.ezyplatform.util.AccessTokenStorages.toLookupTokens;
+import static org.youngmonkeys.ezyplatform.util.AccessTokenStorages.toStoredToken;
 
 @AllArgsConstructor
 public class DefaultAdminService implements AdminService {
@@ -50,7 +56,90 @@ public class DefaultAdminService implements AdminService {
     private final AdminRepository adminRepository;
     private final AdminAccessTokenRepository accessTokenRepository;
     private final DefaultEntityToModelConverter entityToModelConverter;
+    private final DefaultModelToEntityConverter modelToEntityConverter;
     private final DefaultResultToModelConverter resultToModelConverter;
+
+    public AdminAccessTokenModel issueAdminAccessToken(
+        long adminId,
+        String tokenType,
+        String status,
+        long tokenExpiredTime,
+        TimeUnit tokenExpiredTimeUnit
+    ) {
+        return issueAdminAccessToken(
+            adminId,
+            tokenType,
+            status,
+            tokenExpiredTime,
+            tokenExpiredTimeUnit,
+            AccessTokenTypeManager.getInstance().isHashedTokenType(tokenType)
+        );
+    }
+
+    public AdminAccessTokenModel issueAdminAccessToken(
+        long adminId,
+        String tokenType,
+        String status,
+        long tokenExpiredTime,
+        TimeUnit tokenExpiredTimeUnit,
+        boolean hashed
+    ) {
+        String accessToken = accessTokenService.generateAccessToken(
+            adminId
+        );
+        AdminAccessToken entity = modelToEntityConverter
+            .toAdminAccessTokenEntity(
+                adminId,
+                toStoredToken(
+                    accessToken,
+                    hashed,
+                    accessTokenService.getAccessTokenStorageMode()
+                ),
+                tokenType,
+                tokenExpiredTime,
+                tokenExpiredTimeUnit,
+                status
+            );
+        accessTokenRepository.save(entity);
+        return entityToModelConverter.toModel(entity, accessToken);
+    }
+
+    public void removeAdminAccessToken(
+        String accessToken
+    ) {
+        List<String> lookupTokens = toLookupTokens(accessToken);
+        if (lookupTokens.isEmpty()) {
+            return;
+        }
+        accessTokenRepository.deleteByTokenIn(lookupTokens);
+    }
+
+    public void removeAdminAccessToken(
+        long adminId,
+        String accessToken
+    ) {
+        List<String> lookupTokens = toLookupTokens(accessToken);
+        if (lookupTokens.isEmpty()) {
+            return;
+        }
+        accessTokenRepository.deleteByTokenInAndAdminId(
+            lookupTokens,
+            adminId
+        );
+    }
+
+    protected AdminAccessToken getAccessTokenEntityByAccessToken(
+        String accessToken
+    ) {
+        List<String> lookupTokens = toLookupTokens(accessToken);
+        if (lookupTokens.isEmpty()) {
+            return null;
+        }
+        return pickHashedFirst(
+            accessTokenRepository.findByTokenIn(lookupTokens),
+            AdminAccessToken::getToken
+        );
+    }
 
     @Override
     public AdminModel getAdminById(long adminId) {
@@ -190,8 +279,9 @@ public class DefaultAdminService implements AdminService {
         Set<String> tokenTypes
     ) {
         if (accessToken != null) {
-            AdminAccessToken entity = accessTokenRepository
-                .findByToken(accessToken);
+            AdminAccessToken entity = getAccessTokenEntityByAccessToken(
+                accessToken
+            );
             if (entity != null
                 && tokenTypes.contains(entity.getTokenType())
             ) {
@@ -292,7 +382,8 @@ public class DefaultAdminService implements AdminService {
         String accessToken
     ) {
         return entityToModelConverter.toModel(
-            accessTokenRepository.findByToken(accessToken)
+            getAccessTokenEntityByAccessToken(accessToken),
+            accessToken
         );
     }
 
@@ -307,7 +398,8 @@ public class DefaultAdminService implements AdminService {
                 accessToken,
                 tokenTypes,
                 verifyStatus
-            )
+            ),
+            accessToken
         );
     }
 
@@ -323,7 +415,7 @@ public class DefaultAdminService implements AdminService {
         if (adminId <= ZERO_LONG) {
             throw new AdminInvalidAccessTokenException(accessToken);
         }
-        AdminAccessToken entity = accessTokenRepository.findByToken(
+        AdminAccessToken entity = getAccessTokenEntityByAccessToken(
             accessToken
         );
         if (entity == null) {

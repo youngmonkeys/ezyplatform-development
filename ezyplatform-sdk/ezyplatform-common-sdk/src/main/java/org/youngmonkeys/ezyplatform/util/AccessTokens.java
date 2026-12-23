@@ -19,6 +19,10 @@ package org.youngmonkeys.ezyplatform.util;
 import com.tvd12.ezyfox.io.EzyBytes;
 import com.tvd12.ezyfox.io.EzyLongs;
 import com.tvd12.ezyfox.security.EzyAesCrypt;
+import com.tvd12.ezyfox.security.EzySHA256;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.*;
@@ -28,6 +32,7 @@ import static org.youngmonkeys.ezyplatform.util.Hexes.toLowercaseHex;
 public final class AccessTokens {
 
     public static final int HEADER_LENGTH = 64;
+    public static final String HASHED_ACCESS_TOKEN_PREFIX = "sha256_";
 
     private AccessTokens() {}
 
@@ -90,6 +95,39 @@ public final class AccessTokens {
         } catch (Exception e) {
             return ZERO_LONG;
         }
+    }
+
+    public static String hashAccessToken(String accessToken) {
+        if (isBlank(accessToken)) {
+            return NULL_STRING;
+        }
+        return HASHED_ACCESS_TOKEN_PREFIX
+            + EzySHA256.cryptUtfToLowercase(accessToken);
+    }
+
+    public static boolean isHashedAccessToken(String storedToken) {
+        return storedToken != null
+            && storedToken.startsWith(HASHED_ACCESS_TOKEN_PREFIX);
+    }
+
+    public static boolean matchesAccessToken(
+        String accessToken,
+        String storedToken
+    ) {
+        if (isBlank(accessToken) || isBlank(storedToken)) {
+            return false;
+        }
+        String expectedToken = isHashedAccessToken(storedToken)
+            ? hashAccessToken(accessToken)
+            : accessToken;
+        return MessageDigest.isEqual(
+            expectedToken.getBytes(StandardCharsets.UTF_8),
+            storedToken.getBytes(StandardCharsets.UTF_8)
+        );
+    }
+
+    public static String toResponseAccessToken(String storedToken) {
+        return isHashedAccessToken(storedToken) ? NULL_STRING : storedToken;
     }
 
     public static String extractBearerToken(

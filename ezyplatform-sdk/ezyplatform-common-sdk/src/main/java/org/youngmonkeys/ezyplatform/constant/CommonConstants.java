@@ -279,6 +279,8 @@ public final class CommonConstants {
         = "user_access_token_encryption_key";
     public static final String SETTING_NAME_USER_ACCESS_TOKEN_HTTP_ONLY
         = "user_access_token_http_only";
+    public static final String SETTING_NAME_ACCESS_TOKEN_STORAGE_MODE
+        = "access_token_storage_mode";
     public static final String SETTING_NAME_WEB_DATE_FORMAT
         = "web_date_format";
     public static final String SETTING_NAME_WEB_TIME_FORMAT

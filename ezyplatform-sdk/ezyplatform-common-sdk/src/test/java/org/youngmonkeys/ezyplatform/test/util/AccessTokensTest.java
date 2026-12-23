@@ -28,6 +28,7 @@ public class AccessTokensTest {
 
     private static final int ACCESS_TOKEN_HEADER_LENGTH = 64;
     private static final int ACCESS_TOKEN_LENGTH = 128;
+    private static final int HASHED_ACCESS_TOKEN_LENGTH = 71;
 
     public static void main(String[] args) {
         byte[] key = EzyAesCrypt.randomKey();
@@ -87,6 +88,127 @@ public class AccessTokensTest {
             .matches("[0-9a-f]{64}");
         assert !token.equals(secondToken);
         assert sourceId == extractedSourceId;
+    }
+
+    @Test
+    public void hashAccessTokenTest() {
+        // given
+        byte[] key = EzyAesCrypt.randomKey();
+        String token = AccessTokens.generateAccessToken(
+            "admin",
+            1L,
+            key
+        );
+        String secondToken = AccessTokens.generateAccessToken(
+            "admin",
+            1L,
+            key
+        );
+
+        // when
+        String hashedToken = AccessTokens.hashAccessToken(token);
+        String hashedTokenAgain = AccessTokens.hashAccessToken(token);
+        String hashedSecondToken = AccessTokens.hashAccessToken(secondToken);
+        String hashedAbc = AccessTokens.hashAccessToken("abc");
+
+        // then
+        Asserts.assertEquals(hashedToken.length(), HASHED_ACCESS_TOKEN_LENGTH);
+        assert hashedToken.matches("sha256_[0-9a-f]{64}");
+        Asserts.assertEquals(hashedTokenAgain, hashedToken);
+        assert !hashedSecondToken.equals(hashedToken);
+        assert !hashedToken.equals(token);
+        Asserts.assertEquals(
+            hashedAbc,
+            "sha256_ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    @Test
+    public void hashBlankAccessTokenTest() {
+        // given
+        // when
+        // then
+        Asserts.assertNull(AccessTokens.hashAccessToken(null));
+        Asserts.assertNull(AccessTokens.hashAccessToken(""));
+        Asserts.assertNull(AccessTokens.hashAccessToken("   "));
+    }
+
+    @Test
+    public void isHashedAccessTokenTest() {
+        // given
+        byte[] key = EzyAesCrypt.randomKey();
+        String token = AccessTokens.generateAccessToken(
+            "user",
+            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+            key
+        );
+
+        // when
+        String hashedToken = AccessTokens.hashAccessToken(token);
+
+        // then
+        assert AccessTokens.isHashedAccessToken(hashedToken);
+        assert !AccessTokens.isHashedAccessToken(token);
+        assert !AccessTokens.isHashedAccessToken(null);
+        assert !AccessTokens.isHashedAccessToken("");
+        assert !AccessTokens.isHashedAccessToken("SHA256_" + token);
+        assert !AccessTokens.isHashedAccessToken("sha256:" + token);
+    }
+
+    @Test
+    public void matchesAccessTokenTest() {
+        // given
+        byte[] key = EzyAesCrypt.randomKey();
+        String token = AccessTokens.generateAccessToken(
+            "user",
+            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+            key
+        );
+        String otherToken = AccessTokens.generateAccessToken(
+            "user",
+            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+            key
+        );
+        String hashedToken = AccessTokens.hashAccessToken(token);
+
+        // when
+        // then
+        assert AccessTokens.matchesAccessToken(token, hashedToken);
+        assert AccessTokens.matchesAccessToken(token, token);
+        assert !AccessTokens.matchesAccessToken(otherToken, hashedToken);
+        assert !AccessTokens.matchesAccessToken(otherToken, token);
+        assert !AccessTokens.matchesAccessToken(hashedToken, hashedToken);
+        assert !AccessTokens.matchesAccessToken(token.toUpperCase(), token);
+    }
+
+    @Test
+    public void matchesBlankAccessTokenTest() {
+        // given
+        String token = "abc";
+        String hashedToken = AccessTokens.hashAccessToken(token);
+
+        // when
+        // then
+        assert !AccessTokens.matchesAccessToken(null, hashedToken);
+        assert !AccessTokens.matchesAccessToken("", token);
+        assert !AccessTokens.matchesAccessToken(" ", token);
+        assert !AccessTokens.matchesAccessToken(token, null);
+        assert !AccessTokens.matchesAccessToken(token, "");
+        assert !AccessTokens.matchesAccessToken(null, null);
+    }
+
+    @Test
+    public void toResponseAccessTokenTest() {
+        // given
+        String token = "abc";
+
+        // when
+        // then
+        Asserts.assertEquals(AccessTokens.toResponseAccessToken(token), token);
+        Asserts.assertNull(
+            AccessTokens.toResponseAccessToken(AccessTokens.hashAccessToken(token))
+        );
+        Asserts.assertNull(AccessTokens.toResponseAccessToken(null));
     }
 
     @Test

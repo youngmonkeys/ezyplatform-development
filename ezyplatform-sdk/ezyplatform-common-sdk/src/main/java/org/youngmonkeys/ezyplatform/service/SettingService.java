@@ -21,6 +21,7 @@ import com.tvd12.ezyfox.function.EzyExceptionFunction;
 import com.tvd12.ezyhttp.core.codec.SingletonStringDeserializer;
 import com.tvd12.ezyhttp.core.util.FileSizes;
 import org.youngmonkeys.ezyplatform.constant.EnvironmentType;
+import org.youngmonkeys.ezyplatform.entity.AccessTokenStorageMode;
 import org.youngmonkeys.ezyplatform.entity.DataType;
 import org.youngmonkeys.ezyplatform.model.SettingValueDataTypeModel;
 import org.youngmonkeys.ezyplatform.util.Uris;
@@ -57,6 +58,7 @@ import static org.youngmonkeys.ezyplatform.constant.CommonConstants.LIMIT_1_000_
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.NULL_STRING;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PREFIX_HTTPS_URL;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PREFIX_HTTP_URL;
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_ACCESS_TOKEN_STORAGE_MODE;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_ADMIN_ACCESS_TOKEN_HTTP_ONLY;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_ADMIN_DATETIME_FORMAT;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_ADMIN_DATE_FORMAT;
@@ -583,6 +585,12 @@ public interface SettingService {
         return getBooleanValue(
             SETTING_NAME_ADMIN_ACCESS_TOKEN_HTTP_ONLY,
             Boolean.TRUE
+        );
+    }
+
+    default AccessTokenStorageMode getAccessTokenStorageMode() {
+        return AccessTokenStorageMode.of(
+            getTextValue(SETTING_NAME_ACCESS_TOKEN_STORAGE_MODE)
         );
     }
 
