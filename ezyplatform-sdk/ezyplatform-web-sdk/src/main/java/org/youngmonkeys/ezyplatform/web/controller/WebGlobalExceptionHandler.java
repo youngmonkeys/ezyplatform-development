@@ -40,6 +40,7 @@ import org.youngmonkeys.ezyplatform.exception.AdminInvalidAccessTokenException;
 import org.youngmonkeys.ezyplatform.exception.BadRequestException;
 import org.youngmonkeys.ezyplatform.exception.ForbiddenActionException;
 import org.youngmonkeys.ezyplatform.exception.IncorrectPasswordException;
+import org.youngmonkeys.ezyplatform.exception.JavascriptExecutionTimeoutException;
 import org.youngmonkeys.ezyplatform.exception.PermissionDeniedException;
 import org.youngmonkeys.ezyplatform.exception.ResourceNotFoundException;
 import org.youngmonkeys.ezyplatform.exception.UserAccessTokenExpiredException;
@@ -345,6 +346,37 @@ public class WebGlobalExceptionHandler
         }
         return newPermissionDeniedViewBuilder()
             .addVariable("errorData", e.getData())
+            .build();
+    }
+
+    @TryCatch(JavascriptExecutionTimeoutException.class)
+    public Object handle(
+        RequestArguments arguments,
+        JavascriptExecutionTimeoutException e
+    ) {
+        logger.warn(
+            "{}({}), requestUri: {}",
+            e.getClass().getSimpleName(),
+            e.getMessage(),
+            arguments.getRequest().getRequestURI(),
+            e
+        );
+        HttpMethod method = arguments.getMethod();
+        String uriTemplate = arguments.getUriTemplate();
+        if (requestUriManager.isApiURI(method, uriTemplate)) {
+            return ResponseEntity
+                .status(StatusCodes.INTERNAL_SERVER_ERROR)
+                .body(singletonMap("javascriptExecution", "timeout"))
+                .build();
+        }
+        arguments.getResponse().setStatus(
+            StatusCodes.INTERNAL_SERVER_ERROR
+        );
+        return newServerErrorViewBuilder()
+            .addVariable(
+                "exceptionMessage",
+                exceptionToSimpleString(e)
+            )
             .build();
     }
 
