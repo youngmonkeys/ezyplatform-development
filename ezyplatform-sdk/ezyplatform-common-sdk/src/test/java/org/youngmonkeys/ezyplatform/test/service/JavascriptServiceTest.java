@@ -28,6 +28,7 @@ import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.service.JavascriptService;
+import org.youngmonkeys.ezyplatform.util.JavascriptParameters;
 
 import java.io.File;
 import java.math.BigDecimal;
@@ -431,6 +432,250 @@ public class JavascriptServiceTest {
     }
 
     @Test
+    public void executeWithAllPureTypesTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("nothing", null);
+        parameters.put("flag", true);
+        parameters.put("text", new StringBuilder("hello"));
+        parameters.put("names", new String[] {"a", null});
+        parameters.put("matrix", new int[][] {{1, 2}, {3}});
+        parameters.put("ids", new LinkedHashSet<>(Arrays.asList(1L, 2L)));
+        parameters.put("emptyMap", Collections.emptyMap());
+        parameters.put("emptyList", Collections.emptyList());
+
+        // when
+        Object actual = instance.execute(
+            "[" +
+                "nothing === null," +
+                "flag === true," +
+                "typeof text + ':' + text," +
+                "names.length + ':' + (names[1] === null)," +
+                "matrix[0][1] + matrix[1][0]," +
+                "ids.join('+')," +
+                "Object.keys(emptyMap).length," +
+                "emptyList.length" +
+                "].join('|')",
+            parameters
+        );
+
+        // then
+        Asserts.assertEquals(
+            actual,
+            "true|true|string:hello|2:true|5|1+2|0|0"
+        );
+    }
+
+    @DataProvider
+    public Object[][] mapKeys() {
+        return new Object[][] {
+            {0},
+            {1L},
+            {-5},
+            {"01"},
+            {"-0"},
+            {""},
+            {"a.b"},
+            {"__proto__"},
+            {"constructor"},
+            {999999999},
+            {1000000000},
+            {Integer.MAX_VALUE},
+            {Integer.MAX_VALUE + 1L},
+            {9999999999L},
+            {Long.MAX_VALUE},
+            {null}
+        };
+    }
+
+    @Test(dataProvider = "mapKeys")
+    public void executeWithMapKeyTest(Object key) {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("data", Collections.singletonMap(key, "value"));
+        parameters.put("key", String.valueOf(key));
+
+        // when
+        Object actual = instance.execute(
+            "data[key] + '|' + (Object.keys(data)[0] === key)",
+            parameters
+        );
+        Object data = instance.execute(
+            parameters,
+            new ObjectResultJavascriptFunction("data")
+        );
+
+        // then
+        Asserts.assertEquals(actual, "value|true");
+        Asserts.assertEquals(
+            data,
+            Collections.singletonMap(String.valueOf(key), "value"),
+            false
+        );
+    }
+
+    @Test
+    public void executeNotChangeInputParametersTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+        List<Object> list = new ArrayList<>(Arrays.asList(1, 2));
+        Map<String, Object> map = new HashMap<>();
+        map.put("name", "before");
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("list", list);
+        parameters.put("map", map);
+
+        // when
+        instance.execute(
+            "list.push(3); map.name = 'after'; map.other = 1;",
+            parameters
+        );
+
+        // then
+        Asserts.assertEquals(list, Arrays.asList(1, 2), false);
+        Asserts.assertEquals(
+            map,
+            Collections.singletonMap("name", "before"),
+            false
+        );
+    }
+
+    @Test
+    public void executeNotShareScopeBetweenCallsTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+
+        // when
+        instance.execute(
+            "secret = 1; Object.prototype.leaked = 1;",
+            Collections.emptyMap()
+        );
+        Object actual = instance.execute(
+            "typeof secret + '|' + typeof ({}).leaked",
+            Collections.emptyMap()
+        );
+
+        // then
+        Asserts.assertEquals(actual, "undefined|undefined");
+    }
+
+    @Test
+    public void executeWithMaxElementsOfAllParametersTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+        int half = JavascriptParameters.MAX_ELEMENTS / 2;
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("a", Collections.nCopies(half, 1));
+        parameters.put("b", new int[half]);
+
+        // when
+        Object actual = instance.execute("a.length + b.length", parameters);
+        parameters.put("c", Collections.singletonMap("key", 1));
+        Throwable e = Asserts.assertThrows(() ->
+            instance.execute("1", parameters)
+        );
+
+        // then
+        Asserts.assertEquals(
+            new BigDecimal(actual.toString()).intValue(),
+            JavascriptParameters.MAX_ELEMENTS
+        );
+        Asserts.assertEqualsType(e, IllegalArgumentException.class);
+        Asserts.assertTrue(e.getMessage().contains("exceeds max elements"));
+    }
+
+    @DataProvider
+    public Object[][] blankScripts() {
+        return new Object[][] {
+            {null},
+            {""},
+            {" \n "}
+        };
+    }
+
+    @Test(dataProvider = "blankScripts")
+    public void executeBlankScriptTest(String script) {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+
+        // when
+        Object actual = instance.execute(script, Collections.emptyMap());
+        Object objectResult = instance.execute(
+            Collections.emptyMap(),
+            new ObjectResultJavascriptFunction(script)
+        );
+
+        // then
+        Asserts.assertEquals(actual, NULL_STRING);
+        Asserts.assertNull(objectResult);
+    }
+
+    @Test
+    public void executeObjectResultWithEmptyValuesTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+
+        // when
+        Object nullResult = instance.execute(
+            Collections.emptyMap(),
+            new ObjectResultJavascriptFunction("null")
+        );
+        Object undefinedResult = instance.execute(
+            Collections.emptyMap(),
+            new ObjectResultJavascriptFunction("undefined")
+        );
+        Object listResult = instance.execute(
+            Collections.emptyMap(),
+            new ObjectResultJavascriptFunction("['a', , null, undefined]")
+        );
+        Object mapResult = instance.execute(
+            Collections.emptyMap(),
+            new ObjectResultJavascriptFunction("({a: null, b: undefined})")
+        );
+
+        // then
+        Asserts.assertNull(nullResult);
+        Asserts.assertNull(undefinedResult);
+        Asserts.assertEquals(
+            listResult,
+            Arrays.asList("a", null, null, null),
+            false
+        );
+        Map<String, Object> expectedMap = new HashMap<>();
+        expectedMap.put("a", null);
+        expectedMap.put("b", null);
+        Asserts.assertEquals(mapResult, expectedMap, false);
+    }
+
+    @Test(expectedExceptions = RhinoException.class)
+    public void executeInvalidSyntaxTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+
+        // when
+        // then
+        instance.execute("var = ;", Collections.emptyMap());
+    }
+
+    @Test
     public void executeWithJavaObjectParameterTest() {
         // given
         JavascriptService instance = new JavascriptService(
@@ -473,7 +718,11 @@ public class JavascriptServiceTest {
             {"data.getClass()"},
             {"console.getClass()"},
             {"logger.getClass()"},
-            {"logger.getLoggerContext()"}
+            {"logger.getLoggerContext()"},
+            {"this['Pack' + 'ages'].java.lang.Runtime"},
+            {"eval('java.lang.Runtime.getRuntime()')"},
+            {"new Function('return java.lang.Runtime.getRuntime()')()"},
+            {"(function() {}).constructor('return Packages')()"}
         };
     }
 
@@ -571,7 +820,8 @@ public class JavascriptServiceTest {
 
         // when
         Object actual = instance.unsafeExecute(
-            "getBean('sumBean') === null && getBean() === null",
+            "getBean('sumBean') === null && getBean() === null" +
+                " && getBean(null) === null && getBean(undefined) === null",
             Collections.emptyMap(),
             Collections.singletonList("greetingBean")
         );

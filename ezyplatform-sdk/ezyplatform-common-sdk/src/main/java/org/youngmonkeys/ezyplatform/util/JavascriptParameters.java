@@ -32,7 +32,7 @@ public final class JavascriptParameters {
 
     public static final int MAX_DEPTH = 32;
     public static final int MAX_ELEMENTS = 100_000;
-    private static final String PATTERN_ARRAY_INDEX = "0|[1-9][0-9]{0,8}";
+    private static final String PATTERN_ARRAY_INDEX = "0|[1-9][0-9]{0,9}";
 
     private JavascriptParameters(Context context, Scriptable scope) {
         this.context = context;
@@ -110,7 +110,7 @@ public final class JavascriptParameters {
                 e.getValue(),
                 depth + 1
             );
-            if (key.matches(PATTERN_ARRAY_INDEX)) {
+            if (isArrayIndex(key)) {
                 ScriptableObject.putProperty(
                     object,
                     Integer.parseInt(key),
@@ -137,6 +137,11 @@ public final class JavascriptParameters {
             );
         }
         return context.newArray(scope, values);
+    }
+
+    private boolean isArrayIndex(String key) {
+        return key.matches(PATTERN_ARRAY_INDEX)
+            && Long.parseLong(key) <= Integer.MAX_VALUE;
     }
 
     private void checkLimits(String path, int depth, int size) {

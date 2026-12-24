@@ -304,7 +304,9 @@ public class JavascriptService extends EzyLoggable {
 
             for (Object id : obj.getIds()) {
                 String key = String.valueOf(id);
-                Object value = obj.get(key, obj);
+                Object value = id instanceof Integer
+                    ? obj.get((Integer) id, obj)
+                    : obj.get(key, obj);
                 map.put(key, unwrap(value));
             }
             return map;
@@ -322,7 +324,10 @@ public class JavascriptService extends EzyLoggable {
         }
 
         public static Object unwrap(Object value) {
-            if (value == null || value instanceof Undefined) {
+            if (value == null
+                || value instanceof Undefined
+                || value == Scriptable.NOT_FOUND
+            ) {
                 return null;
             }
             if (value instanceof NativeObject) {
