@@ -19,7 +19,7 @@
 <suite name="AllTests">
 	<test name="All">
 		<packages>
-			<package name="com.tvd12.ezyplatform.web.test"></package>
+			<package name="org.youngmonkeys.ezyplatform.web.test.controller"></package>
 		</packages>
 	</test>
 </suite>

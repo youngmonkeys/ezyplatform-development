@@ -17,6 +17,7 @@
 package org.youngmonkeys.ezyplatform.service;
 
 import com.tvd12.ezyfox.bean.EzyBeanContext;
+import com.tvd12.ezyfox.bean.impl.EzyBeanKey;
 import com.tvd12.ezyfox.util.EzyLoggable;
 import lombok.AllArgsConstructor;
 import org.mozilla.javascript.BaseFunction;
@@ -26,12 +27,15 @@ import org.mozilla.javascript.NativeObject;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
 import org.mozilla.javascript.Undefined;
+import org.youngmonkeys.ezyplatform.util.JavascriptContextFactory;
+import org.youngmonkeys.ezyplatform.util.JavascriptParameters;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -44,23 +48,11 @@ import static org.youngmonkeys.ezyplatform.constant.CommonConstants.ZERO;
 public class JavascriptService extends EzyLoggable {
 
     private final EzyBeanContext beanContext;
-    private final Map<String, String> jsBeanNameByJavaBeanName;
 
     public JavascriptService(
         EzyBeanContext beanContext
     ) {
         this.beanContext = beanContext;
-        this.jsBeanNameByJavaBeanName = new HashMap<>();
-    }
-
-    public void includeBeanName(
-        String javaBeanName,
-        String jsBeanName
-    ) {
-        jsBeanNameByJavaBeanName.put(
-            javaBeanName,
-            jsBeanName
-        );
     }
 
     public Object execute(
@@ -73,56 +65,98 @@ public class JavascriptService extends EzyLoggable {
         );
     }
 
-    /**
-     * Executes JavaScript in a Rhino context with application objects exposed
-     * to the script scope.
-     *
-     * <p>The script and function passed to this method must come from trusted
-     * application configuration or code. Do not pass user-controlled JavaScript
-     * here because exposed parameters, properties, logger, and bean context
-     * can allow access to application internals.</p>
-     */
     public Object execute(
         Map<String, Object> parameters,
         JavascriptFunction func
     ) {
-        try (Context context = Context.enter()) {
-            Scriptable scope = context.initStandardObjects();
-            scope.put("console", scope, Console.getInstance());
-            scope.put("logger", scope, logger);
-            ScriptableObject.putProperty(
+        try (Context context = JavascriptContextFactory
+            .getInstance()
+            .enterContext()
+        ) {
+            Scriptable scope = newScope(context);
+            JavascriptParameters.putPureParameters(
+                context,
                 scope,
-                "beanContext",
-                Context.javaToJS(beanContext, scope)
+                parameters
             );
-            ScriptableObject.putProperty(
-                scope,
-                "getBean",
-                new GetBeanFunction(beanContext)
-            );
-            for (Map.Entry<String, Object> e : parameters.entrySet()) {
-                scope.put(e.getKey(), scope, e.getValue());
-            }
-            scope.put(
-                "properties",
-                scope,
-                beanContext.getProperties()
-            );
-            for (Map.Entry<String, String> e
-                : jsBeanNameByJavaBeanName.entrySet()
-            ) {
-                Object bean = beanContext
-                    .getBean(e.getKey(), Object.class);
-                if (bean != null) {
-                    ScriptableObject.putProperty(
-                        scope,
-                        e.getValue(),
-                        Context.javaToJS(bean, scope)
-                    );
-                }
-            }
             return func.run(context, scope);
         }
+    }
+
+    public Object unsafeExecute(
+        String script,
+        Map<String, Object> parameters,
+        Collection<String> allowedBeanNames
+    ) {
+        return unsafeExecute(
+            parameters,
+            new DefaultJavascriptFunction(script),
+            allowedBeanNames
+        );
+    }
+
+    /**
+     * Executes JavaScript which can call the public methods of the
+     * allowed beans and of the Java objects in the parameters.
+     *
+     * <p>The script and function passed to this method must come from trusted
+     * application configuration or code. Do not pass user-controlled JavaScript
+     * here because it can do everything that the allowed beans can do.</p>
+     */
+    public Object unsafeExecute(
+        Map<String, Object> parameters,
+        JavascriptFunction func,
+        Collection<String> allowedBeanNames
+    ) {
+        try (Context context = JavascriptContextFactory
+            .getInstance()
+            .enterContext()
+        ) {
+            Scriptable scope = newScope(context);
+            for (Map.Entry<String, Object> e : parameters.entrySet()) {
+                scope.put(
+                    e.getKey(),
+                    scope,
+                    Context.javaToJS(e.getValue(), scope)
+                );
+            }
+            scope.put(
+                "getBean",
+                scope,
+                new GetBeanFunction(
+                    beanContext,
+                    allowedBeanNames
+                )
+            );
+            return func.run(context, scope);
+        }
+    }
+
+    private Scriptable newScope(Context context) {
+        Scriptable scope = context.initSafeStandardObjects();
+        Scriptable console = context.newObject(scope);
+        putLogFunction(console, "log", Console.getInstance()::log);
+        scope.put("console", scope, console);
+        Scriptable scriptLogger = context.newObject(scope);
+        putLogFunction(scriptLogger, "trace", logger::trace);
+        putLogFunction(scriptLogger, "debug", logger::debug);
+        putLogFunction(scriptLogger, "info", logger::info);
+        putLogFunction(scriptLogger, "warn", logger::warn);
+        putLogFunction(scriptLogger, "error", logger::error);
+        scope.put("logger", scope, scriptLogger);
+        return scope;
+    }
+
+    private static void putLogFunction(
+        Scriptable target,
+        String name,
+        BiConsumer<String, Object[]> log
+    ) {
+        ScriptableObject.putProperty(
+            target,
+            name,
+            new LogFunction(log)
+        );
     }
 
     public interface JavascriptFunction {
@@ -134,6 +168,7 @@ public class JavascriptService extends EzyLoggable {
     public static class GetBeanFunction extends BaseFunction {
 
         private final EzyBeanContext beanContext;
+        private final Collection<String> allowedBeanNames;
 
         @Override
         public Object call(
@@ -145,13 +180,39 @@ public class JavascriptService extends EzyLoggable {
             if (args.length == ZERO || args[0] == null) {
                 return null;
             }
-            Object bean = beanContext.getBean(
-                String.valueOf(args[0]),
-                Object.class
-            );
+            String beanName = Context.toString(args[0]);
+            if (!allowedBeanNames.contains(beanName)) {
+                return null;
+            }
+            Object bean = beanContext
+                .getSingletonFactory()
+                .getSingleton(EzyBeanKey.of(beanName, Object.class));
             return bean == null
                 ? null
                 : Context.javaToJS(bean, scope);
+        }
+    }
+
+    @AllArgsConstructor
+    private static class LogFunction extends BaseFunction {
+
+        private final BiConsumer<String, Object[]> log;
+
+        @Override
+        public Object call(
+            Context context,
+            Scriptable scope,
+            Scriptable thisObj,
+            Object[] args
+        ) {
+            if (args.length > ZERO) {
+                Object[] values = Stream.of(args)
+                    .skip(1)
+                    .map(Context::toString)
+                    .toArray();
+                log.accept(Context.toString(args[0]), values);
+            }
+            return Undefined.instance;
         }
     }
 
@@ -163,6 +224,15 @@ public class JavascriptService extends EzyLoggable {
 
         public static Console getInstance() {
             return INSTANCE;
+        }
+
+        private void log(String message, Object[] args) {
+            log(
+                Stream.concat(
+                    Stream.of(message),
+                    Stream.of(args)
+                ).toArray()
+            );
         }
 
         public void log(Object... args) {
@@ -234,7 +304,9 @@ public class JavascriptService extends EzyLoggable {
 
             for (Object id : obj.getIds()) {
                 String key = String.valueOf(id);
-                Object value = obj.get(key, obj);
+                Object value = id instanceof Integer
+                    ? obj.get((Integer) id, obj)
+                    : obj.get(key, obj);
                 map.put(key, unwrap(value));
             }
             return map;
@@ -251,8 +323,11 @@ public class JavascriptService extends EzyLoggable {
             return list;
         }
 
-        private static Object unwrap(Object value) {
-            if (value == null || value instanceof Undefined) {
+        public static Object unwrap(Object value) {
+            if (value == null
+                || value instanceof Undefined
+                || value == Scriptable.NOT_FOUND
+            ) {
                 return null;
             }
             if (value instanceof NativeObject) {
