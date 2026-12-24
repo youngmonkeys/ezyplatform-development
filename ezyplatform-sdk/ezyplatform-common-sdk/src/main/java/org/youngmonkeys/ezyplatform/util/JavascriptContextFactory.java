@@ -16,10 +16,12 @@
 
 package org.youngmonkeys.ezyplatform.util;
 
+import org.mozilla.javascript.Callable;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.ContextFactory;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.WrapFactory;
+import org.youngmonkeys.ezyplatform.exception.JavascriptExecutionTimeoutException;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -28,7 +30,12 @@ import java.util.List;
 public final class JavascriptContextFactory extends ContextFactory {
 
     private final WrapFactory wrapFactory;
+    private volatile long maxExecutionTime;
 
+    public static final long DEFAULT_MAX_EXECUTION_TIME = 10000L;
+    private static final int INSTRUCTION_OBSERVER_THRESHOLD = 10000;
+    private static final String DEADLINE_KEY =
+        JavascriptContextFactory.class.getName() + ".deadline";
     private static final List<String> BLOCKED_CLASS_NAMES =
         Collections.unmodifiableList(
             Arrays.asList(
@@ -87,6 +94,7 @@ public final class JavascriptContextFactory extends ContextFactory {
 
     private JavascriptContextFactory() {
         this.wrapFactory = new RestrictedWrapFactory();
+        this.maxExecutionTime = DEFAULT_MAX_EXECUTION_TIME;
     }
 
     public static JavascriptContextFactory getInstance() {
@@ -98,7 +106,64 @@ public final class JavascriptContextFactory extends ContextFactory {
         Context context = super.makeContext();
         context.setClassShutter(this::isVisibleClass);
         context.setWrapFactory(wrapFactory);
+        context.setInstructionObserverThreshold(
+            INSTRUCTION_OBSERVER_THRESHOLD
+        );
         return context;
+    }
+
+    @Override
+    protected Object doTopCall(
+        Callable callable,
+        Context context,
+        Scriptable scope,
+        Scriptable thisObj,
+        Object[] args
+    ) {
+        long timeout = maxExecutionTime;
+        context.putThreadLocal(
+            DEADLINE_KEY,
+            System.currentTimeMillis() + timeout
+        );
+        try {
+            return super.doTopCall(
+                callable,
+                context,
+                scope,
+                thisObj,
+                args
+            );
+        } catch (ExecutionTimeoutError e) {
+            throw new JavascriptExecutionTimeoutException(timeout);
+        } finally {
+            context.removeThreadLocal(DEADLINE_KEY);
+        }
+    }
+
+    @Override
+    protected void observeInstructionCount(
+        Context context,
+        int instructionCount
+    ) {
+        Object deadline = context.getThreadLocal(DEADLINE_KEY);
+        if (deadline != null
+            && System.currentTimeMillis() > (Long) deadline
+        ) {
+            throw new ExecutionTimeoutError();
+        }
+    }
+
+    public long getMaxExecutionTime() {
+        return maxExecutionTime;
+    }
+
+    public void setMaxExecutionTime(long maxExecutionTime) {
+        if (maxExecutionTime <= 0) {
+            throw new IllegalArgumentException(
+                "maxExecutionTime must be greater than 0"
+            );
+        }
+        this.maxExecutionTime = maxExecutionTime;
     }
 
     private boolean isVisibleClass(String className) {
@@ -106,6 +171,13 @@ public final class JavascriptContextFactory extends ContextFactory {
             && BLOCKED_CLASS_NAME_PREFIXES
                 .stream()
                 .noneMatch(className::startsWith);
+    }
+
+    private static class ExecutionTimeoutError extends Error {
+
+        private ExecutionTimeoutError() {
+            super("javascript execution timeout", null, false, false);
+        }
     }
 
     private static class RestrictedWrapFactory extends WrapFactory {

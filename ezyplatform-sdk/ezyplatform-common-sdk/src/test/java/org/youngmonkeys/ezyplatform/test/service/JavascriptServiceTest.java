@@ -27,7 +27,9 @@ import org.mozilla.javascript.Scriptable;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.youngmonkeys.ezyplatform.exception.JavascriptExecutionTimeoutException;
 import org.youngmonkeys.ezyplatform.service.JavascriptService;
+import org.youngmonkeys.ezyplatform.util.JavascriptContextFactory;
 import org.youngmonkeys.ezyplatform.util.JavascriptParameters;
 
 import java.io.File;
@@ -969,6 +971,103 @@ public class JavascriptServiceTest {
 
         public File file() {
             return new File("test");
+        }
+    }
+
+    @Test
+    public void executeInfiniteScriptTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+
+        // when
+        Throwable e = assertTimeout(() ->
+            instance.execute(
+                "try { while (true) {} } catch (e) { 'caught' }",
+                Collections.emptyMap()
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(
+            e,
+            JavascriptExecutionTimeoutException.class
+        );
+    }
+
+    @Test
+    public void unsafeExecuteInfiniteScriptTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+        singletonFactory.addSingleton("greetingBean", new GreetingBean());
+
+        // when
+        Throwable e = assertTimeout(() ->
+            instance.unsafeExecute(
+                "" +
+                    "var greeter = getBean('greetingBean');" +
+                    "while (true) { greeter.greet('a'); }",
+                Collections.emptyMap(),
+                Collections.singletonList("greetingBean")
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(
+            e,
+            JavascriptExecutionTimeoutException.class
+        );
+    }
+
+    @Test
+    public void unsafeExecuteNestedInfiniteScriptCannotBeCaughtTest() {
+        // given
+        JavascriptService instance = new JavascriptService(
+            beanContext
+        );
+        singletonFactory.addSingleton(
+            "nestedBean",
+            new NestedBean(instance)
+        );
+
+        // when
+        Throwable e = assertTimeout(() ->
+            instance.unsafeExecute(
+                "" +
+                    "var nested = getBean('nestedBean');" +
+                    "try {" +
+                    "  nested.run('while (true) {}');" +
+                    "} catch (e) {" +
+                    "  'caught'" +
+                    "}",
+                Collections.emptyMap(),
+                Collections.singletonList("nestedBean")
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(
+            e,
+            JavascriptExecutionTimeoutException.class
+        );
+        Asserts.assertEquals(
+            instance.execute("'ok'", Collections.emptyMap()),
+            "ok"
+        );
+    }
+
+    private Throwable assertTimeout(Runnable runnable) {
+        JavascriptContextFactory factory = JavascriptContextFactory
+            .getInstance();
+        long maxExecutionTime = factory.getMaxExecutionTime();
+        factory.setMaxExecutionTime(200L);
+        try {
+            return Asserts.assertThrows(runnable::run);
+        } finally {
+            factory.setMaxExecutionTime(maxExecutionTime);
         }
     }
 

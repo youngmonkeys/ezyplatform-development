@@ -21,6 +21,8 @@ import com.tvd12.test.assertion.Asserts;
 import org.mozilla.javascript.RhinoException;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.youngmonkeys.ezyplatform.exception.JavascriptExecutionTimeoutException;
+import org.youngmonkeys.ezyplatform.util.JavascriptContextFactory;
 import org.youngmonkeys.ezyplatform.util.JavascriptExecutors;
 import org.youngmonkeys.ezyplatform.util.JavascriptParameters;
 
@@ -310,6 +312,93 @@ public class JavascriptExecutorsTest {
         // when
         // then
         assertParameterRejected(value, "exceeds max elements");
+    }
+
+    @DataProvider
+    public Object[][] infiniteScripts() {
+        return new Object[][]{
+            {"while (true) {}"},
+            {"for (;;) { foo = foo + 1; }"},
+            {"try { while (true) {} } catch (e) {} 1"},
+            {"try { while (true) {} } finally { 1 }"},
+            {"while (true) { try { while (true) {} } catch (e) {} }"},
+            {"function f() { while (true) {} } f()"},
+            {"[1, 2].forEach(function () { while (true) {} })"},
+            {"eval('while (true) {}')"}
+        };
+    }
+
+    @Test(dataProvider = "infiniteScripts")
+    public void executeInfiniteScriptTest(String script) {
+        // given
+        JavascriptContextFactory factory = JavascriptContextFactory
+            .getInstance();
+        long maxExecutionTime = factory.getMaxExecutionTime();
+        factory.setMaxExecutionTime(200L);
+        Map<String, Object> parameters = Collections.singletonMap(
+            "foo",
+            1
+        );
+
+        try {
+            // when
+            long startTime = System.currentTimeMillis();
+            Throwable e = Asserts.assertThrows(() ->
+                JavascriptExecutors.execute(script, parameters)
+            );
+            long elapsedTime = System.currentTimeMillis() - startTime;
+
+            // then
+            Asserts.assertEqualsType(
+                e,
+                JavascriptExecutionTimeoutException.class
+            );
+            Asserts.assertTrue(elapsedTime < 5000L);
+            Object actual = JavascriptExecutors.execute(
+                "foo + 1",
+                parameters
+            );
+            Asserts.assertEquals(((Number) actual).intValue(), 2);
+        } finally {
+            factory.setMaxExecutionTime(maxExecutionTime);
+        }
+    }
+
+    @Test
+    public void executeLongScriptUnderMaxExecutionTimeTest() {
+        // given
+        String script = "" +
+            "var sum = 0;" +
+            "for (var i = 0; i < 100000; ++i) { sum += i; }" +
+            "sum";
+
+        // when
+        Object actual = JavascriptExecutors.execute(
+            script,
+            Collections.emptyMap()
+        );
+
+        // then
+        Asserts.assertEquals(((Number) actual).longValue(), 4999950000L);
+    }
+
+    @Test
+    public void setInvalidMaxExecutionTimeTest() {
+        // given
+        JavascriptContextFactory factory = JavascriptContextFactory
+            .getInstance();
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            factory.setMaxExecutionTime(0L)
+        );
+
+        // then
+        Asserts.assertEqualsType(e, IllegalArgumentException.class);
+        Asserts.assertEquals(
+            factory.getMaxExecutionTime(),
+            JavascriptContextFactory.DEFAULT_MAX_EXECUTION_TIME
+        );
     }
 
     private Object nestedList(int depth) {
