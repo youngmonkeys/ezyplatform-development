@@ -42,7 +42,6 @@ public interface FileSystemManager {
     String FILE_CONFIG_PROPERTIES = "config.properties";
     String FILE_MODULE_PROPERTIES = "module.properties";
     String FILE_ENCRYPTION_KEYS = "encryption-keys.txt";
-    String FILE_SKIPPED_BEANS = "skipped-beans.txt";
 
     String getEzyHomePathString();
 
