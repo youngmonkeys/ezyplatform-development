@@ -261,6 +261,8 @@ public final class CommonConstants {
         = "admin_auto_pass_management_uris";
     public static final String SETTING_NAME_ADMIN_ACCESS_TOKEN_ENCRYPTION_KEY
         = "admin_access_token_encryption_key";
+    public static final String SETTING_NAME_ADMIN_REDIRECT_ATTRIBUTES_SECRET
+        = "admin_redirect_attributes_secret";
     public static final String SETTING_NAME_ADMIN_ACCESS_TOKEN_HTTP_ONLY
         = "admin_access_token_http_only";
     public static final String SETTING_NAME_ADMIN_RESET_PASSWORD_TOKEN_EXPIRED_IN_DAY
@@ -321,6 +323,8 @@ public final class CommonConstants {
         = "web_page_title_separator";
     public static final String SETTING_NAME_WEB_AUTO_PASS_MANAGEMENT_URIS
         = "web_auto_pass_management_uris";
+    public static final String SETTING_NAME_WEB_REDIRECT_ATTRIBUTES_SECRET
+        = "web_redirect_attributes_secret";
     public static final String SETTING_NAME_WEB_LANGUAGE_MESSAGES_MAP
         = "web_language_messages_map";
     public static final String SETTING_NAME_WEB_SITE_ICON_URL = "web_site_icon_url";
