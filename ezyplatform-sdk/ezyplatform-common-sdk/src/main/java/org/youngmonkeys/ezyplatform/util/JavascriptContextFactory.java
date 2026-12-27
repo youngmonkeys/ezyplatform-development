@@ -16,6 +16,7 @@
 
 package org.youngmonkeys.ezyplatform.util;
 
+import lombok.Getter;
 import org.mozilla.javascript.Callable;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.ContextFactory;
@@ -30,6 +31,7 @@ import java.util.List;
 public final class JavascriptContextFactory extends ContextFactory {
 
     private final WrapFactory wrapFactory;
+    @Getter
     private volatile long maxExecutionTime;
 
     public static final long DEFAULT_MAX_EXECUTION_TIME = 10000L;
@@ -151,10 +153,6 @@ public final class JavascriptContextFactory extends ContextFactory {
         ) {
             throw new ExecutionTimeoutError();
         }
-    }
-
-    public long getMaxExecutionTime() {
-        return maxExecutionTime;
     }
 
     public void setMaxExecutionTime(long maxExecutionTime) {
