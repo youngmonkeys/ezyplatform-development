@@ -22,7 +22,6 @@ import org.eclipse.jetty.http.BadMessageException;
 import javax.servlet.http.HttpServletRequest;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
-import static com.tvd12.ezyfox.io.EzyStrings.isNotBlank;
 import static com.tvd12.ezyhttp.server.core.util.HttpServletRequests.getRequestValue;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.HEADER_NAME_AUTHORIZATION;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PARAMETER_NAME_LANG;
@@ -50,14 +49,9 @@ public final class HttpRequests {
         RequestArguments arguments,
         String... names
     ) {
-        for (String name : names) {
-            String accessToken = arguments.getHeader(name);
-            if (isBlank(accessToken)) {
-                accessToken = arguments.getCookieValue(name);
-            }
-            if (isNotBlank(accessToken)) {
-                return accessToken;
-            }
+        String accessToken = arguments.getHeaderOrCookieValue(names);
+        if (accessToken != null) {
+            return accessToken;
         }
         String authorization = arguments.getHeader(HEADER_NAME_AUTHORIZATION);
         return authorization != null
