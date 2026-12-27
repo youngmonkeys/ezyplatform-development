@@ -103,6 +103,23 @@ public final class AccessTokens {
         return isHashedAccessToken(storedToken) ? NULL_STRING : storedToken;
     }
 
+    public static int getAccessTokenMaxAge(
+        String accessToken,
+        long expiredAt
+    ) {
+        if (isBlank(accessToken)) {
+            return ZERO;
+        }
+        if (expiredAt <= ZERO_LONG) {
+            return COOKIE_ACCESS_TOKEN_MAX_AGE_SECONDS;
+        }
+        long maxAge = (expiredAt - System.currentTimeMillis()) / 1000;
+        return (int) Math.max(
+            ZERO,
+            Math.min(maxAge, COOKIE_ACCESS_TOKEN_MAX_AGE_SECONDS)
+        );
+    }
+
     public static String extractBearerToken(
         String text
     ) {
