@@ -93,6 +93,7 @@ public class WebGlobalErrorHandler
         if (isApiUri) {
             return toResponseEntity(errorStatusCode, exception);
         }
+        response.setStatus(errorStatusCode);
         return postProcessError(
             method,
             request,

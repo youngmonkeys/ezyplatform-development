@@ -183,6 +183,8 @@ public final class CommonConstants {
 
     public static final String HEADER_NAME_AUTHORIZATION = "Authorization";
 
+    public static final int DEFAULT_MAX_LOGIN_FAILURES = 10;
+    public static final int DEFAULT_LOGIN_FAILURE_BLOCK_DURATION_IN_MINUTES = 5;
     public static final String KEY_AUTHENTICATED = "authenticated";
 
     public static final String EVENT_NAME_HANDLE_GLOBAL_REQUEST_ERROR =
