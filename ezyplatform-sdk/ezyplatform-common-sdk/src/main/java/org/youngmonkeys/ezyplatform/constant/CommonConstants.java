@@ -259,8 +259,6 @@ public final class CommonConstants {
         = "admin_accepted_media_mime_types";
     public static final String SETTING_NAME_ADMIN_AUTO_PASS_MANAGEMENT_URIS
         = "admin_auto_pass_management_uris";
-    public static final String SETTING_NAME_ADMIN_ACCESS_TOKEN_ENCRYPTION_KEY
-        = "admin_access_token_encryption_key";
     public static final String SETTING_NAME_ADMIN_REDIRECT_ATTRIBUTES_SECRET
         = "admin_redirect_attributes_secret";
     public static final String SETTING_NAME_ADMIN_ACCESS_TOKEN_HTTP_ONLY
@@ -279,8 +277,6 @@ public final class CommonConstants {
         = "user_max_login_failures";
     public static final String SETTING_NAME_USER_LOGIN_FAILURE_BLOCK_DURATIONS
         = "user_login_failure_block_durations";
-    public static final String SETTING_NAME_USER_ACCESS_TOKEN_ENCRYPTION_KEY
-        = "user_access_token_encryption_key";
     public static final String SETTING_NAME_USER_ACCESS_TOKEN_HTTP_ONLY
         = "user_access_token_http_only";
     public static final String SETTING_NAME_ACCESS_TOKEN_STORAGE_MODE

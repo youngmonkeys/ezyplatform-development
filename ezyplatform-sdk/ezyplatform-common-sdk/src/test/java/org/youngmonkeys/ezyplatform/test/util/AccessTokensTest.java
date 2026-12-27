@@ -16,7 +16,6 @@
 
 package org.youngmonkeys.ezyplatform.test.util;
 
-import com.tvd12.ezyfox.security.EzyAesCrypt;
 import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.performance.Performance;
 import org.testng.annotations.Test;
@@ -30,12 +29,9 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class AccessTokensTest {
 
-    private static final int ACCESS_TOKEN_HEADER_LENGTH = 64;
-    private static final int ACCESS_TOKEN_LENGTH = 128;
     private static final int HASHED_ACCESS_TOKEN_LENGTH = 71;
 
     public static void main(String[] args) {
-        byte[] key = EzyAesCrypt.randomKey();
         long time = Performance.create()
             .test(() -> {
                 long sourceId = ThreadLocalRandom
@@ -43,13 +39,10 @@ public class AccessTokensTest {
                     .nextLong(0, Long.MAX_VALUE);
                 String token = AccessTokens.generateAccessToken(
                     "admin",
-                    sourceId,
-                    key
+                    sourceId
                 );
-                assert token.length() == ACCESS_TOKEN_LENGTH;
                 long extractedSourceId = AccessTokens.extractSourceId(
-                    token,
-                    key
+                    token
                 );
                 assert sourceId == extractedSourceId;
             })
@@ -60,7 +53,6 @@ public class AccessTokensTest {
     @Test
     public void test() {
         // given
-        byte[] key = EzyAesCrypt.randomKey();
         long sourceId = ThreadLocalRandom
             .current()
             .nextLong(0, Long.MAX_VALUE);
@@ -68,28 +60,18 @@ public class AccessTokensTest {
         // when
         String token = AccessTokens.generateAccessToken(
             "admin",
-            sourceId,
-            key
+            sourceId
         );
         String secondToken = AccessTokens.generateAccessToken(
             "admin",
-            sourceId,
-            key
+            sourceId
         );
         long extractedSourceId = AccessTokens.extractSourceId(
-            token,
-            key
+            token
         );
 
         // then
-        assert token.length() == ACCESS_TOKEN_LENGTH;
-        assert token.matches("[0-9a-f]{128}");
-        assert token
-            .substring(0, ACCESS_TOKEN_HEADER_LENGTH)
-            .matches("[0-9a-f]{64}");
-        assert token
-            .substring(ACCESS_TOKEN_HEADER_LENGTH)
-            .matches("[0-9a-f]{64}");
+        assert token.matches(sourceId + "_[0-9a-f]{64}");
         assert !token.equals(secondToken);
         assert sourceId == extractedSourceId;
     }
@@ -97,16 +79,13 @@ public class AccessTokensTest {
     @Test
     public void hashAccessTokenTest() {
         // given
-        byte[] key = EzyAesCrypt.randomKey();
         String token = AccessTokens.generateAccessToken(
             "admin",
-            1L,
-            key
+            1L
         );
         String secondToken = AccessTokens.generateAccessToken(
             "admin",
-            1L,
-            key
+            1L
         );
 
         // when
@@ -140,11 +119,9 @@ public class AccessTokensTest {
     @Test
     public void isHashedAccessTokenTest() {
         // given
-        byte[] key = EzyAesCrypt.randomKey();
         String token = AccessTokens.generateAccessToken(
             "user",
-            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-            key
+            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)
         );
 
         // when
@@ -162,16 +139,13 @@ public class AccessTokensTest {
     @Test
     public void matchesAccessTokenTest() {
         // given
-        byte[] key = EzyAesCrypt.randomKey();
         String token = AccessTokens.generateAccessToken(
             "user",
-            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-            key
+            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)
         );
         String otherToken = AccessTokens.generateAccessToken(
             "user",
-            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-            key
+            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)
         );
         String hashedToken = AccessTokens.hashAccessToken(token);
 
@@ -216,13 +190,42 @@ public class AccessTokensTest {
     }
 
     @Test
-    public void extractSourceIdZero() {
+    public void extractSourceIdOfInvalidTokenTest() {
         // given
-        byte[] key = EzyAesCrypt.randomKey();
+        String oldFormatToken =
+            AccessTokens.hashAccessToken("a").substring(7)
+                + AccessTokens.hashAccessToken("b").substring(7);
 
         // when
         // then
-        Asserts.assertZero(AccessTokens.extractSourceId("", key));
+        Asserts.assertEquals(oldFormatToken.length(), 128);
+        for (String token : new String[] {
+            null,
+            "",
+            "257",
+            "_abc",
+            "-1_abc",
+            "abc_def",
+            "99999999999999999999_abc",
+            oldFormatToken,
+            AccessTokens.hashAccessToken("abc")
+        }) {
+            Asserts.assertZero(AccessTokens.extractSourceId(token));
+        }
+    }
+
+    @Test
+    public void changedSourceIdDoesNotMatchStoredTokenTest() {
+        // given
+        String token = AccessTokens.generateAccessToken("admin", 257L);
+        String storedToken = AccessTokens.hashAccessToken(token);
+
+        // when
+        String changedToken = "1" + token.substring(token.indexOf('_'));
+
+        // then
+        assert AccessTokens.matchesAccessToken(token, storedToken);
+        assert !AccessTokens.matchesAccessToken(changedToken, storedToken);
     }
 
     @Test
