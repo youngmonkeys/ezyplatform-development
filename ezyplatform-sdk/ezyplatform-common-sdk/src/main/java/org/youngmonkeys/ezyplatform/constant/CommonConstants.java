@@ -183,6 +183,9 @@ public final class CommonConstants {
 
     public static final String HEADER_NAME_AUTHORIZATION = "Authorization";
 
+    public static final int DEFAULT_MAX_LOGIN_FAILURES = 10;
+    public static final int DEFAULT_LOGIN_FAILURE_BLOCK_DURATION_IN_MINUTES = 5;
+    public static final int DEFAULT_MAX_UNKNOWN_LOGIN_USERNAMES = 1000;
     public static final String KEY_AUTHENTICATED = "authenticated";
 
     public static final String EVENT_NAME_HANDLE_GLOBAL_REQUEST_ERROR =
@@ -241,6 +244,8 @@ public final class CommonConstants {
         = "admin_max_login_failures";
     public static final String SETTING_NAME_ADMIN_LOGIN_FAILURE_BLOCK_DURATIONS
         = "admin_login_failure_block_durations";
+    public static final String SETTING_NAME_ADMIN_MAX_UNKNOWN_LOGIN_USERNAMES
+        = "admin_max_unknown_login_usernames";
     public static final String SETTING_NAME_ADMIN_MAX_UPLOAD_FILE_SIZE
         = "admin_max_upload_file_size";
     public static final String SETTING_NAME_ADMIN_MAX_UPLOAD_IMAGE_FILE_SIZE
@@ -257,8 +262,8 @@ public final class CommonConstants {
         = "admin_accepted_media_mime_types";
     public static final String SETTING_NAME_ADMIN_AUTO_PASS_MANAGEMENT_URIS
         = "admin_auto_pass_management_uris";
-    public static final String SETTING_NAME_ADMIN_ACCESS_TOKEN_ENCRYPTION_KEY
-        = "admin_access_token_encryption_key";
+    public static final String SETTING_NAME_ADMIN_REDIRECT_ATTRIBUTES_SECRET
+        = "admin_redirect_attributes_secret";
     public static final String SETTING_NAME_ADMIN_ACCESS_TOKEN_HTTP_ONLY
         = "admin_access_token_http_only";
     public static final String SETTING_NAME_ADMIN_RESET_PASSWORD_TOKEN_EXPIRED_IN_DAY
@@ -275,8 +280,8 @@ public final class CommonConstants {
         = "user_max_login_failures";
     public static final String SETTING_NAME_USER_LOGIN_FAILURE_BLOCK_DURATIONS
         = "user_login_failure_block_durations";
-    public static final String SETTING_NAME_USER_ACCESS_TOKEN_ENCRYPTION_KEY
-        = "user_access_token_encryption_key";
+    public static final String SETTING_NAME_USER_MAX_UNKNOWN_LOGIN_USERNAMES
+        = "user_max_unknown_login_usernames";
     public static final String SETTING_NAME_USER_ACCESS_TOKEN_HTTP_ONLY
         = "user_access_token_http_only";
     public static final String SETTING_NAME_ACCESS_TOKEN_STORAGE_MODE
@@ -319,6 +324,8 @@ public final class CommonConstants {
         = "web_page_title_separator";
     public static final String SETTING_NAME_WEB_AUTO_PASS_MANAGEMENT_URIS
         = "web_auto_pass_management_uris";
+    public static final String SETTING_NAME_WEB_REDIRECT_ATTRIBUTES_SECRET
+        = "web_redirect_attributes_secret";
     public static final String SETTING_NAME_WEB_LANGUAGE_MESSAGES_MAP
         = "web_language_messages_map";
     public static final String SETTING_NAME_WEB_SITE_ICON_URL = "web_site_icon_url";
@@ -338,6 +345,8 @@ public final class CommonConstants {
         "allow_send_statistics_data";
     public static final String SETTING_NAME_TARGET_ROLE_FEATURES_SUFFIX =
         "_role_features";
+    public static final String ROLE_FEATURE_TARGET_WEB_MANAGEMENT =
+        "WEB_MANAGEMENT";
     public static final String SETTING_NAME_WEB_ADDITIONAL_HEAD =
         "web_additional_head";
     public static final String SETTING_NAME_WEB_ADDITIONAL_STYLE_FILES =

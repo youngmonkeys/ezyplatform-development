@@ -24,14 +24,17 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.util.Collection;
 
 import static com.tvd12.ezyfox.io.EzyStrings.EMPTY_STRING;
 import static com.tvd12.ezyfox.io.EzyStrings.UTF_8;
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.HTTPS;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.MAX_FILE_EXTENSION_LENGTH;
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.NULL_STRING;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PREFIX_HTTPS_URL;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.ZERO;
+import static org.youngmonkeys.ezyplatform.validator.DefaultValidator.isValidReturnUrl;
 
 public final class Uris {
 
@@ -303,5 +306,73 @@ public final class Uris {
         return url.endsWith("/")
             ? url.substring(0, url.length() - 1)
             : url;
+    }
+
+    public static String toRedirectUrl(String url) {
+        if (isBlank(url)) {
+            return NULL_STRING;
+        }
+        String trimmedUrl = url.trim();
+        URI uri = parseUriOrNull(trimmedUrl);
+        return uri != null && isValidReturnUrl(removeFragment(trimmedUrl))
+            ? uri.toASCIIString()
+            : NULL_STRING;
+    }
+
+    public static String removeFragment(String url) {
+        int index = url.indexOf('#');
+        return index < 0 ? url : url.substring(0, index);
+    }
+
+    public static String appendQueryString(
+        String url,
+        String queryString
+    ) {
+        if (isBlank(queryString)) {
+            return url;
+        }
+        String base = removeFragment(url);
+        String fragment = url.substring(base.length());
+        return base + querySeparator(base) + queryString + fragment;
+    }
+
+    public static boolean isSamePage(
+        String url,
+        String requestUri,
+        Collection<String> siteHosts
+    ) {
+        URI uri = parseUriOrNull(url);
+        if (uri == null) {
+            return Boolean.FALSE;
+        }
+        String host = uri.getHost();
+        boolean sameSite = host == null
+            || siteHosts.stream().anyMatch(host::equalsIgnoreCase);
+        return sameSite
+            && getNormalizedPath(url).equals(getNormalizedPath(requestUri));
+    }
+
+    public static String getHost(String url) {
+        URI uri = parseUriOrNull(url);
+        return uri == null ? NULL_STRING : uri.getHost();
+    }
+
+    public static String getNormalizedPath(String url) {
+        URI uri = parseUriOrNull(url);
+        String path = uri == null ? url : uri.getPath();
+        return isBlank(path) || path.equals("/")
+            ? "/"
+            : normalizeUrl(path);
+    }
+
+    public static URI parseUriOrNull(String url) {
+        if (isBlank(url)) {
+            return null;
+        }
+        try {
+            return new URI(url.trim());
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

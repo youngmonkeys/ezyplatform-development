@@ -16,9 +16,6 @@
 
 package org.youngmonkeys.ezyplatform.util;
 
-import com.tvd12.ezyfox.io.EzyBytes;
-import com.tvd12.ezyfox.io.EzyLongs;
-import com.tvd12.ezyfox.security.EzyAesCrypt;
 import com.tvd12.ezyfox.security.EzySHA256;
 
 import java.nio.charset.StandardCharsets;
@@ -26,12 +23,11 @@ import java.security.MessageDigest;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.*;
-import static org.youngmonkeys.ezyplatform.util.Hexes.decodeLowercaseHex;
-import static org.youngmonkeys.ezyplatform.util.Hexes.toLowercaseHex;
+import static org.youngmonkeys.ezyplatform.util.Numbers.toLongOrZero;
 
 public final class AccessTokens {
 
-    public static final int HEADER_LENGTH = 64;
+    public static final String SOURCE_ID_SEPARATOR = "_";
     public static final String HASHED_ACCESS_TOKEN_PREFIX = "sha256_";
     public static final int LOG_VISIBLE_LENGTH = 8;
 
@@ -39,63 +35,29 @@ public final class AccessTokens {
 
     public static String generateAccessToken(
         String source,
-        long sourceId,
-        byte[] encryptionKey
+        long sourceId
     ) {
-        if (encryptionKey == null) {
-            throw new IllegalStateException("server's not ready yet");
-        }
-        byte[] encryptedSourceIdBytes;
-        try {
-            byte[] sourceIdBytes = EzyBytes.getBytes(sourceId);
-            encryptedSourceIdBytes = EzyAesCrypt
-                .getDefault()
-                .encrypt(sourceIdBytes, encryptionKey);
-        } catch (Exception e) {
-            throw new IllegalStateException(
-                "can not generate access token for " + source +
-                    " id: " + sourceId,
-                e
+        return sourceId
+            + SOURCE_ID_SEPARATOR
+            + SecureRandomHashGenerators.generate(
+                "accessToken",
+                source,
+                String.valueOf(sourceId)
             );
-        }
-        String header = toLowercaseHex(encryptedSourceIdBytes);
-        String body = SecureRandomHashGenerators.generate(
-            "accessToken",
-            source,
-            String.valueOf(sourceId)
-        );
-        return header + body;
     }
 
-    public static long extractSourceId(
-        String accessToken,
-        byte[] encryptionKey
-    ) {
-        if (encryptionKey == null) {
-            throw new IllegalStateException(
-                "server's not ready yet"
-            );
-        }
-        if (accessToken == null
-            || accessToken.length() < HEADER_LENGTH
-        ) {
+    public static long extractSourceId(String accessToken) {
+        if (accessToken == null) {
             return ZERO_LONG;
         }
-        try {
-            String hexHeader = accessToken
-                .substring(ZERO, HEADER_LENGTH);
-            byte[] encryptedSourceIdBytes = decodeLowercaseHex(
-                hexHeader
-            );
-            byte[] sourceIdBytes = EzyAesCrypt.getDefault()
-                .decrypt(
-                    encryptedSourceIdBytes,
-                    encryptionKey
-                );
-            return EzyLongs.bin2long(sourceIdBytes);
-        } catch (Exception e) {
+        int separatorIndex = accessToken.indexOf(SOURCE_ID_SEPARATOR);
+        if (separatorIndex < ZERO) {
             return ZERO_LONG;
         }
+        return Math.max(
+            toLongOrZero(accessToken.substring(ZERO, separatorIndex)),
+            ZERO_LONG
+        );
     }
 
     public static String hashAccessToken(String accessToken) {
@@ -139,6 +101,23 @@ public final class AccessTokens {
 
     public static String toResponseAccessToken(String storedToken) {
         return isHashedAccessToken(storedToken) ? NULL_STRING : storedToken;
+    }
+
+    public static int getAccessTokenMaxAge(
+        String accessToken,
+        long expiredAt
+    ) {
+        if (isBlank(accessToken)) {
+            return ZERO;
+        }
+        if (expiredAt <= ZERO_LONG) {
+            return COOKIE_ACCESS_TOKEN_MAX_AGE_SECONDS;
+        }
+        long maxAge = (expiredAt - System.currentTimeMillis()) / 1000;
+        return (int) Math.max(
+            ZERO,
+            Math.min(maxAge, COOKIE_ACCESS_TOKEN_MAX_AGE_SECONDS)
+        );
     }
 
     public static String extractBearerToken(

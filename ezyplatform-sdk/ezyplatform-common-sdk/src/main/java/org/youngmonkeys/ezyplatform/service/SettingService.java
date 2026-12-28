@@ -18,6 +18,7 @@ package org.youngmonkeys.ezyplatform.service;
 
 import com.tvd12.ezyfox.exception.EzyNotImplementedException;
 import com.tvd12.ezyfox.function.EzyExceptionFunction;
+import com.tvd12.ezyhttp.core.annotation.Description;
 import com.tvd12.ezyhttp.core.codec.SingletonStringDeserializer;
 import com.tvd12.ezyhttp.core.util.FileSizes;
 import org.youngmonkeys.ezyplatform.constant.EnvironmentType;
@@ -195,6 +196,12 @@ public interface SettingService {
         );
     }
 
+    @Description(
+        "Save a setting if it does not exist. " +
+            "The value is saved as is, it is NOT encrypted automatically " +
+            "even if the data type is PASSWORD, so the caller must call " +
+            "encryptValue(value) before passing a secret value."
+    )
     default void saveSettingIfNotExists(
         String name,
         DataType dataType,

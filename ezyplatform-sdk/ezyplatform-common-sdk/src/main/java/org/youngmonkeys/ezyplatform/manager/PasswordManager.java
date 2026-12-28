@@ -19,10 +19,23 @@ package org.youngmonkeys.ezyplatform.manager;
 import com.tvd12.ezyfox.security.BCrypt;
 import com.tvd12.ezyfox.util.EzyLoggable;
 
+import java.util.UUID;
+
 public class PasswordManager extends EzyLoggable {
+
+    private volatile String dummyHashedPassword;
 
     public String hashPassword(String password) {
         return BCrypt.hashpw(password, BCrypt.gensalt());
+    }
+
+    public void simulatePasswordMatching(String password) {
+        String hashedPassword = dummyHashedPassword;
+        if (hashedPassword == null) {
+            hashedPassword = hashPassword(UUID.randomUUID().toString());
+            dummyHashedPassword = hashedPassword;
+        }
+        isMatchingPassword(password, hashedPassword);
     }
 
     public boolean isMatchingPassword(

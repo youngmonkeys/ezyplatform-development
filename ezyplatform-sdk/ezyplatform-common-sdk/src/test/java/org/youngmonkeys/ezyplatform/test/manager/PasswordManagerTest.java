@@ -21,6 +21,10 @@ import com.tvd12.test.util.RandomUtil;
 import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.manager.PasswordManager;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
 public class PasswordManagerTest {
 
     private final PasswordManager instance = new PasswordManager();
@@ -80,5 +84,42 @@ public class PasswordManagerTest {
 
         // then
         Asserts.assertTrue(correct);
+    }
+
+    @Test
+    public void simulatePasswordMatchingHashesOnlyOnceTest() {
+        // given
+        AtomicInteger hashCount = new AtomicInteger();
+        List<String> comparedHashes = new ArrayList<>();
+        PasswordManager manager = new PasswordManager() {
+            @Override
+            public String hashPassword(String password) {
+                hashCount.incrementAndGet();
+                return super.hashPassword(password);
+            }
+
+            @Override
+            public boolean isMatchingPassword(
+                String password,
+                String hashedPassword
+            ) {
+                comparedHashes.add(hashedPassword);
+                boolean matching = super.isMatchingPassword(
+                    password,
+                    hashedPassword
+                );
+                Asserts.assertFalse(matching);
+                return matching;
+            }
+        };
+
+        // when
+        manager.simulatePasswordMatching("123456");
+        manager.simulatePasswordMatching("654321");
+
+        // then
+        Asserts.assertEquals(hashCount.get(), 1);
+        Asserts.assertEquals(comparedHashes.size(), 2);
+        Asserts.assertEquals(comparedHashes.get(0), comparedHashes.get(1));
     }
 }

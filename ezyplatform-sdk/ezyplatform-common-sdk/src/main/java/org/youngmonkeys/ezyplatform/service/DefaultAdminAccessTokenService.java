@@ -16,55 +16,25 @@
 
 package org.youngmonkeys.ezyplatform.service;
 
-import com.tvd12.ezyfox.security.EzyBase64;
 import org.youngmonkeys.ezyplatform.entity.AccessTokenStorageMode;
 import org.youngmonkeys.ezyplatform.util.AccessTokens;
-
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
-
-import static org.youngmonkeys.ezyplatform.constant.CommonConstants.SETTING_NAME_ADMIN_ACCESS_TOKEN_ENCRYPTION_KEY;
 
 public class DefaultAdminAccessTokenService
     implements AdminAccessTokenService {
 
     private final SettingService settingService;
 
-    private static final AtomicBoolean WATCHED =
-        new AtomicBoolean();
-    private static final AtomicReference<byte[]> ENCRYPTION_KEY =
-        new AtomicReference<>();
-
     public DefaultAdminAccessTokenService(
         SettingService settingService
     ) {
         this.settingService = settingService;
-        if (WATCHED.compareAndSet(Boolean.FALSE, Boolean.TRUE)) {
-            watchLastEncryptionKeyUpdatedTime(settingService);
-        }
-    }
-
-    private void watchLastEncryptionKeyUpdatedTime(
-        SettingService settingService
-    ) {
-        settingService.watchLastUpdatedTime(
-            SETTING_NAME_ADMIN_ACCESS_TOKEN_ENCRYPTION_KEY,
-            () -> ENCRYPTION_KEY.set(
-                EzyBase64.decode(
-                    settingService.getDecryptionValue(
-                        SETTING_NAME_ADMIN_ACCESS_TOKEN_ENCRYPTION_KEY
-                    )
-                )
-            )
-        );
     }
 
     @Override
     public String generateAccessToken(long adminId) {
         return AccessTokens.generateAccessToken(
             "admin",
-            adminId,
-            ENCRYPTION_KEY.get()
+            adminId
         );
     }
 
@@ -75,9 +45,6 @@ public class DefaultAdminAccessTokenService
 
     @Override
     public long extractAdminId(String accessToken) {
-        return AccessTokens.extractSourceId(
-            accessToken,
-            ENCRYPTION_KEY.get()
-        );
+        return AccessTokens.extractSourceId(accessToken);
     }
 }

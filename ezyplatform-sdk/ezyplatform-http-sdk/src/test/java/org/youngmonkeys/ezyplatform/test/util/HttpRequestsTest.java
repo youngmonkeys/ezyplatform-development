@@ -16,6 +16,7 @@
 
 package org.youngmonkeys.ezyplatform.test.util;
 
+import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import com.tvd12.test.assertion.Asserts;
 import org.testng.annotations.Test;
 
@@ -23,6 +24,7 @@ import javax.servlet.http.HttpServletRequest;
 
 import static org.mockito.Mockito.*;
 import static org.youngmonkeys.ezyplatform.util.HttpRequests.addLanguageToUri;
+import static org.youngmonkeys.ezyplatform.util.HttpRequests.getAccessTokenFromHeaderOrCookie;
 
 public class HttpRequestsTest {
 
@@ -83,5 +85,50 @@ public class HttpRequestsTest {
         verify(request, times(1)).getParameter("lang");
         verify(request, times(1)).getCookies();
         verifyNoMoreInteractions(request);
+    }
+
+    @Test
+    public void getAccessTokenFromNamedHeaderOrCookieFirstTest() {
+        // given
+        RequestArguments arguments = mock(RequestArguments.class);
+        when(arguments.getHeaderOrCookieValue("a", "b")).thenReturn("token");
+        when(arguments.getHeader("Authorization")).thenReturn("Bearer other");
+
+        // when
+        String actual = getAccessTokenFromHeaderOrCookie(arguments, "a", "b");
+
+        // then
+        Asserts.assertEquals(actual, "token");
+    }
+
+    @Test
+    public void getAccessTokenFromBearerTest() {
+        // given
+        RequestArguments arguments = mock(RequestArguments.class);
+        when(arguments.getHeader("Authorization")).thenReturn("Bearer token");
+
+        // when
+        String actual = getAccessTokenFromHeaderOrCookie(arguments, "a");
+
+        // then
+        Asserts.assertEquals(actual, "token");
+    }
+
+    @Test
+    public void getAccessTokenIgnoresOtherSourcesTest() {
+        for (String authorization : new String[] {null, "token", "Basic abc"}) {
+            // given
+            RequestArguments arguments = mock(RequestArguments.class);
+            when(arguments.getHeader("Authorization"))
+                .thenReturn(authorization);
+            when(arguments.getParameter("a")).thenReturn("query-token");
+
+            // when
+            String actual = getAccessTokenFromHeaderOrCookie(arguments, "a");
+
+            // then
+            Asserts.assertNull(actual);
+            verify(arguments, never()).getParameter("a");
+        }
     }
 }

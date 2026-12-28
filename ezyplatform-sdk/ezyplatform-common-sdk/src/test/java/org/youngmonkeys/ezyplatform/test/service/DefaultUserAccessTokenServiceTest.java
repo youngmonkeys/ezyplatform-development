@@ -24,6 +24,7 @@ import org.youngmonkeys.ezyplatform.service.UserAccessTokenService;
 import org.youngmonkeys.ezyplatform.service.SettingService;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyZeroInteractions;
 import static org.mockito.Mockito.when;
 
 public class DefaultUserAccessTokenServiceTest {
@@ -64,5 +65,35 @@ public class DefaultUserAccessTokenServiceTest {
 
         // then
         Asserts.assertEquals(actual, AccessTokenStorageMode.HASH);
+    }
+
+    @Test
+    public void generateAndExtractAccessTokenTest() {
+        // given
+        SettingService settingService = mock(SettingService.class);
+        DefaultUserAccessTokenService instance =
+            new DefaultUserAccessTokenService(settingService);
+
+        // when
+        String accessToken = instance.generateAccessToken(10L);
+        String otherAccessToken = instance.generateAccessToken(10L);
+
+        // then
+        Asserts.assertEquals(instance.extractUserId(accessToken), 10L);
+        Asserts.assertNotEquals(accessToken, otherAccessToken);
+        verifyZeroInteractions(settingService);
+    }
+
+    @Test
+    public void extractIdOfInvalidAccessTokenTest() {
+        // given
+        DefaultUserAccessTokenService instance =
+            new DefaultUserAccessTokenService(mock(SettingService.class));
+
+        // when
+        // then
+        for (String token : new String[] {null, "", "abc", "x_abc", "-1_abc"}) {
+            Asserts.assertEquals(instance.extractUserId(token), 0L);
+        }
     }
 }

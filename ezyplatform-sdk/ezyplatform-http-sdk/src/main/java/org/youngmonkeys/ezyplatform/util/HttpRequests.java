@@ -16,13 +16,17 @@
 
 package org.youngmonkeys.ezyplatform.util;
 
+import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import org.eclipse.jetty.http.BadMessageException;
 
 import javax.servlet.http.HttpServletRequest;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 import static com.tvd12.ezyhttp.server.core.util.HttpServletRequests.getRequestValue;
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.HEADER_NAME_AUTHORIZATION;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PARAMETER_NAME_LANG;
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PREFIX_BEARER_TOKEN;
+import static org.youngmonkeys.ezyplatform.util.AccessTokens.extractBearerToken;
 
 public final class HttpRequests {
 
@@ -39,6 +43,21 @@ public final class HttpRequests {
         } catch (BadMessageException e) {
             return null;
         }
+    }
+
+    public static String getAccessTokenFromHeaderOrCookie(
+        RequestArguments arguments,
+        String... names
+    ) {
+        String accessToken = arguments.getHeaderOrCookieValue(names);
+        if (accessToken != null) {
+            return accessToken;
+        }
+        String authorization = arguments.getHeader(HEADER_NAME_AUTHORIZATION);
+        return authorization != null
+            && authorization.startsWith(PREFIX_BEARER_TOKEN)
+            ? extractBearerToken(authorization)
+            : null;
     }
 
     public static String addLanguageToUri(
