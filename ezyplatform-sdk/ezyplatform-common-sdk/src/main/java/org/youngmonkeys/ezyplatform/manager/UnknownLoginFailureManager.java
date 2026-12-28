@@ -18,47 +18,61 @@ package org.youngmonkeys.ezyplatform.manager;
 
 import org.youngmonkeys.ezyplatform.model.LoginFailuresModel;
 
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
-public class UnknownLoginFailureManager {
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.ZERO;
+
+public abstract class UnknownLoginFailureManager {
 
     private final Map<String, LoginFailure> failureByUsername =
-        new LinkedHashMap<String, LoginFailure>(16, 0.75F, true) {
-            private static final long serialVersionUID = 5269826311872390517L;
+        new LinkedHashMap<>(16, 0.75F, true);
+    private long lastCleanedAt;
 
-            @Override
-            protected boolean removeEldestEntry(
-                Map.Entry<String, LoginFailure> eldest
-            ) {
-                return size() > MAX_SIZE;
-            }
-        };
-
-    private static final int MAX_SIZE = 10000;
     private static final int MAX_USERNAME_LENGTH = 128;
     private static final long ONE_MINUTE = 60 * 1000L;
 
-    public synchronized int getBlockDurationInMinutes(String username) {
-        LoginFailure failure = failureByUsername.get(toKey(username));
-        return failure == null
-            ? 0
-            : toMinutes(failure.blockedUntil - System.currentTimeMillis());
+    public synchronized int getBlockDurationInMinutes(
+        String username
+    ) {
+        LoginFailure failure = failureByUsername
+            .get(toKey(username));
+        if (failure == null) {
+            return ZERO;
+        }
+        return toMinutes(
+            failure.blockedUntil - System.currentTimeMillis()
+        );
     }
 
-    public synchronized LoginFailuresModel increaseLoginFailures(
-        String username,
-        int maxLoginFailures,
-        int blockDurationInMinutes
+    public LoginFailuresModel increaseLoginFailures(
+        String username
     ) {
-        if (maxLoginFailures <= 0) {
+        int maxLoginFailures = getMaxLoginFailures();
+        if (maxLoginFailures <= ZERO) {
             return LoginFailuresModel.builder().build();
         }
+        return increaseLoginFailures(
+            username,
+            maxLoginFailures,
+            getLoginFailureBlockDuration(),
+            getMaxUnknownLoginUsernames()
+        );
+    }
+
+    private synchronized LoginFailuresModel increaseLoginFailures(
+        String username,
+        int maxLoginFailures,
+        int blockDurationInMinutes,
+        int maxSize
+    ) {
         long now = System.currentTimeMillis();
-        LoginFailure failure = failureByUsername.computeIfAbsent(
+        removeExpiredFailures(now);
+        LoginFailure failure = getOrCreateFailure(
             toKey(username),
-            k -> new LoginFailure()
+            maxSize
         );
         int blockDuration = 0;
         if (now > failure.blockedUntil) {
@@ -66,9 +80,8 @@ public class UnknownLoginFailureManager {
                 ? 1
                 : failure.count + 1;
             if (failure.count >= maxLoginFailures) {
-                failure.blockedUntil = now
-                    + blockDurationInMinutes * ONE_MINUTE;
                 blockDuration = blockDurationInMinutes;
+                failure.blockedUntil = now + blockDuration * ONE_MINUTE;
             }
         }
         return LoginFailuresModel.builder()
@@ -78,16 +91,60 @@ public class UnknownLoginFailureManager {
             .build();
     }
 
+    protected abstract int getMaxLoginFailures();
+
+    protected abstract int getLoginFailureBlockDuration();
+
+    protected abstract int getMaxUnknownLoginUsernames();
+
+    private void removeExpiredFailures(long now) {
+        if (now - lastCleanedAt < ONE_MINUTE) {
+            return;
+        }
+        lastCleanedAt = now;
+        failureByUsername.values().removeIf(it ->
+            it.blockedUntil > 0 && now > it.blockedUntil
+        );
+    }
+
+    private LoginFailure getOrCreateFailure(
+        String key,
+        int maxSize
+    ) {
+        LoginFailure failure = failureByUsername.get(key);
+        if (failure == null) {
+            removeEldestFailures(maxSize - 1);
+            failure = new LoginFailure();
+            failureByUsername.put(key, failure);
+        }
+        return failure;
+    }
+
+    private void removeEldestFailures(
+        int remainingSize
+    ) {
+        Iterator<String> iterator =
+            failureByUsername.keySet().iterator();
+        while (failureByUsername.size() > remainingSize
+            && iterator.hasNext()
+        ) {
+            iterator.next();
+            iterator.remove();
+        }
+    }
+
     private String toKey(String username) {
-        String key = String.valueOf(username).trim().toLowerCase(Locale.ROOT);
+        String key = String.valueOf(username)
+            .trim()
+            .toLowerCase(Locale.ROOT);
         return key.length() > MAX_USERNAME_LENGTH
             ? key.substring(0, MAX_USERNAME_LENGTH)
             : key;
     }
 
     private int toMinutes(long duration) {
-        return duration <= 0
-            ? 0
+        return duration <= ZERO
+            ? ZERO
             : (int) ((duration + ONE_MINUTE - 1) / ONE_MINUTE);
     }
 

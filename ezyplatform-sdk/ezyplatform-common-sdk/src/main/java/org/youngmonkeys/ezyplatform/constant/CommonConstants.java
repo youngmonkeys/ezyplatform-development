@@ -185,6 +185,7 @@ public final class CommonConstants {
 
     public static final int DEFAULT_MAX_LOGIN_FAILURES = 10;
     public static final int DEFAULT_LOGIN_FAILURE_BLOCK_DURATION_IN_MINUTES = 5;
+    public static final int DEFAULT_MAX_UNKNOWN_LOGIN_USERNAMES = 1000;
     public static final String KEY_AUTHENTICATED = "authenticated";
 
     public static final String EVENT_NAME_HANDLE_GLOBAL_REQUEST_ERROR =
@@ -243,6 +244,8 @@ public final class CommonConstants {
         = "admin_max_login_failures";
     public static final String SETTING_NAME_ADMIN_LOGIN_FAILURE_BLOCK_DURATIONS
         = "admin_login_failure_block_durations";
+    public static final String SETTING_NAME_ADMIN_MAX_UNKNOWN_LOGIN_USERNAMES
+        = "admin_max_unknown_login_usernames";
     public static final String SETTING_NAME_ADMIN_MAX_UPLOAD_FILE_SIZE
         = "admin_max_upload_file_size";
     public static final String SETTING_NAME_ADMIN_MAX_UPLOAD_IMAGE_FILE_SIZE
@@ -277,6 +280,8 @@ public final class CommonConstants {
         = "user_max_login_failures";
     public static final String SETTING_NAME_USER_LOGIN_FAILURE_BLOCK_DURATIONS
         = "user_login_failure_block_durations";
+    public static final String SETTING_NAME_USER_MAX_UNKNOWN_LOGIN_USERNAMES
+        = "user_max_unknown_login_usernames";
     public static final String SETTING_NAME_USER_ACCESS_TOKEN_HTTP_ONLY
         = "user_access_token_http_only";
     public static final String SETTING_NAME_ACCESS_TOKEN_STORAGE_MODE

@@ -17,6 +17,7 @@
 package org.youngmonkeys.ezyplatform.test.manager;
 
 import com.tvd12.test.assertion.Asserts;
+import lombok.AllArgsConstructor;
 import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.manager.UnknownLoginFailureManager;
 import org.youngmonkeys.ezyplatform.model.LoginFailuresModel;
@@ -25,14 +26,15 @@ public class UnknownLoginFailureManagerTest {
 
     @Test
     public void blockAfterMaxFailuresTest() {
-        UnknownLoginFailureManager instance = new UnknownLoginFailureManager();
+        TestUnknownLoginFailureManager instance =
+            new TestUnknownLoginFailureManager(2, 1000);
 
-        LoginFailuresModel first = instance.increaseLoginFailures("ghost", 2, 5);
+        LoginFailuresModel first = instance.increaseLoginFailures("ghost");
         Asserts.assertEquals(first.getLoginFailures(), 1);
         Asserts.assertEquals(first.getBlockDuration(), 0);
         Asserts.assertEquals(instance.getBlockDurationInMinutes("ghost"), 0);
 
-        LoginFailuresModel second = instance.increaseLoginFailures(" GHOST ", 2, 5);
+        LoginFailuresModel second = instance.increaseLoginFailures(" GHOST ");
         Asserts.assertEquals(second.getLoginFailures(), 2);
         Asserts.assertEquals(second.getBlockDuration(), 5);
         Asserts.assertEquals(instance.getBlockDurationInMinutes("ghost"), 5);
@@ -41,10 +43,76 @@ public class UnknownLoginFailureManagerTest {
 
     @Test
     public void disabledTest() {
-        UnknownLoginFailureManager instance = new UnknownLoginFailureManager();
+        TestUnknownLoginFailureManager instance =
+            new TestUnknownLoginFailureManager(0, 1000);
         for (int i = 0; i < 20; ++i) {
-            instance.increaseLoginFailures("ghost", 0, 5);
+            instance.increaseLoginFailures("ghost");
         }
         Asserts.assertEquals(instance.getBlockDurationInMinutes("ghost"), 0);
+    }
+
+    @Test
+    public void removeLeastRecentlyUsedWhenFullTest() {
+        TestUnknownLoginFailureManager instance =
+            new TestUnknownLoginFailureManager(1, 1000);
+        instance.increaseLoginFailures("eldest");
+        instance.increaseLoginFailures("recent");
+        for (int i = 0; i < 998; ++i) {
+            instance.increaseLoginFailures("ghost" + i);
+        }
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("eldest"), 5);
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("recent"), 5);
+
+        instance.increaseLoginFailures("new");
+
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("ghost0"), 0);
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("ghost1"), 5);
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("eldest"), 5);
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("recent"), 5);
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("new"), 5);
+    }
+
+    @Test
+    public void shrinkWhenMaxSizeReducedTest() {
+        TestUnknownLoginFailureManager instance =
+            new TestUnknownLoginFailureManager(1, 5);
+        for (int i = 0; i < 5; ++i) {
+            instance.increaseLoginFailures("ghost" + i);
+        }
+
+        instance.maxUnknownLoginUsernames = 2;
+        instance.increaseLoginFailures("new");
+
+        for (int i = 0; i < 4; ++i) {
+            Asserts.assertEquals(
+                instance.getBlockDurationInMinutes("ghost" + i),
+                0
+            );
+        }
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("ghost4"), 5);
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("new"), 5);
+    }
+
+    @AllArgsConstructor
+    private static class TestUnknownLoginFailureManager
+        extends UnknownLoginFailureManager {
+
+        private int maxLoginFailures;
+        private int maxUnknownLoginUsernames;
+
+        @Override
+        protected int getMaxLoginFailures() {
+            return maxLoginFailures;
+        }
+
+        @Override
+        protected int getLoginFailureBlockDuration() {
+            return 5;
+        }
+
+        @Override
+        protected int getMaxUnknownLoginUsernames() {
+            return maxUnknownLoginUsernames;
+        }
     }
 }

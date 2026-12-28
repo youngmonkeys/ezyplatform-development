@@ -36,7 +36,7 @@ public class SettingRedirectionAttributesCookieCodecTest {
     private static final String ENCRYPTED_SECRET = "encrypted-secret";
     private static final String VALUE = "{}";
 
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings({"unchecked", "rawtypes"})
     @Test
     public void useSettingSecretWhenItIsAvailableTest() throws Exception {
         // given
@@ -48,7 +48,7 @@ public class SettingRedirectionAttributesCookieCodecTest {
             );
         RedirectionAttributesCookieCodec otherNodeCodec =
             new RedirectionAttributesCookieCodec(SECRET);
-        ArgumentCaptor<EzyExceptionFunction<String, Object>> converter =
+        ArgumentCaptor<EzyExceptionFunction> converter =
             ArgumentCaptor.forClass(EzyExceptionFunction.class);
         verify(settingService).addValueConverter(
             eq(SETTING_NAME),
@@ -73,7 +73,7 @@ public class SettingRedirectionAttributesCookieCodecTest {
         Asserts.assertEquals(sut.decode(encodedAfter), VALUE);
     }
 
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings({"unchecked", "rawtypes"})
     @Test
     public void useRandomSecretWhenSettingIsBlankTest() throws Exception {
         // given
@@ -83,7 +83,7 @@ public class SettingRedirectionAttributesCookieCodecTest {
                 settingService,
                 SETTING_NAME
             );
-        ArgumentCaptor<EzyExceptionFunction<String, Object>> converter =
+        ArgumentCaptor<EzyExceptionFunction> converter =
             ArgumentCaptor.forClass(EzyExceptionFunction.class);
         verify(settingService).addValueConverter(
             eq(SETTING_NAME),
