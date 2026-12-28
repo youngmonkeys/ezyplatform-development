@@ -22,6 +22,8 @@ import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.manager.UnknownLoginFailureManager;
 import org.youngmonkeys.ezyplatform.model.LoginFailuresModel;
 
+import java.util.Arrays;
+
 public class UnknownLoginFailureManagerTest {
 
     @Test
@@ -91,6 +93,39 @@ public class UnknownLoginFailureManagerTest {
         }
         Asserts.assertEquals(instance.getBlockDurationInMinutes("ghost4"), 5);
         Asserts.assertEquals(instance.getBlockDurationInMinutes("new"), 5);
+    }
+
+    @Test
+    public void failureWhileBlockedDoesNotExtendBlockTest() {
+        TestUnknownLoginFailureManager instance =
+            new TestUnknownLoginFailureManager(2, 1000);
+        instance.increaseLoginFailures("ghost");
+        instance.increaseLoginFailures("ghost");
+
+        LoginFailuresModel actual = instance.increaseLoginFailures("ghost");
+
+        Asserts.assertEquals(actual.getLoginFailures(), 2);
+        Asserts.assertEquals(actual.getMaxLoginFailures(), 2);
+        Asserts.assertEquals(actual.getBlockDuration(), 0);
+        Asserts.assertEquals(instance.getBlockDurationInMinutes("ghost"), 5);
+    }
+
+    @Test
+    public void nullAndTooLongUsernameTest() {
+        TestUnknownLoginFailureManager instance =
+            new TestUnknownLoginFailureManager(1, 1000);
+        char[] chars = new char[128];
+        Arrays.fill(chars, 'a');
+        String longUsername = new String(chars);
+
+        instance.increaseLoginFailures(null);
+        instance.increaseLoginFailures(longUsername + "b");
+
+        Asserts.assertEquals(instance.getBlockDurationInMinutes(null), 5);
+        Asserts.assertEquals(
+            instance.getBlockDurationInMinutes(longUsername + "c"),
+            5
+        );
     }
 
     @AllArgsConstructor

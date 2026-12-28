@@ -27,6 +27,8 @@ import org.youngmonkeys.ezyplatform.util.AccessTokens;
 
 import java.util.concurrent.ThreadLocalRandom;
 
+import static org.youngmonkeys.ezyplatform.constant.CommonConstants.COOKIE_ACCESS_TOKEN_MAX_AGE_SECONDS;
+
 public class AccessTokensTest {
 
     private static final int HASHED_ACCESS_TOKEN_LENGTH = 71;
@@ -292,5 +294,49 @@ public class AccessTokensTest {
             Asserts.assertFalse(message.contains(accessToken));
             Asserts.assertTrue(message.endsWith(": 01234567***"));
         }
+    }
+
+    @Test
+    public void getAccessTokenMaxAgeOfBlankTokenTest() {
+        long expiredAt = System.currentTimeMillis() + 60 * 60 * 1000L;
+        for (String accessToken : new String[] {null, "", " "}) {
+            Asserts.assertEquals(
+                AccessTokens.getAccessTokenMaxAge(accessToken, expiredAt),
+                0
+            );
+        }
+    }
+
+    @Test
+    public void getAccessTokenMaxAgeWithoutExpirationTest() {
+        for (long expiredAt : new long[] {0L, -1L}) {
+            Asserts.assertEquals(
+                AccessTokens.getAccessTokenMaxAge("token", expiredAt),
+                COOKIE_ACCESS_TOKEN_MAX_AGE_SECONDS
+            );
+        }
+    }
+
+    @Test
+    public void getAccessTokenMaxAgeFollowsExpirationTest() {
+        long now = System.currentTimeMillis();
+
+        int maxAge = AccessTokens.getAccessTokenMaxAge(
+            "token",
+            now + 60 * 60 * 1000L
+        );
+
+        Asserts.assertTrue(maxAge > 3500 && maxAge <= 3600);
+        Asserts.assertEquals(
+            AccessTokens.getAccessTokenMaxAge("token", now - 10_000L),
+            0
+        );
+        Asserts.assertEquals(
+            AccessTokens.getAccessTokenMaxAge(
+                "token",
+                now + 2000L * COOKIE_ACCESS_TOKEN_MAX_AGE_SECONDS
+            ),
+            COOKIE_ACCESS_TOKEN_MAX_AGE_SECONDS
+        );
     }
 }
