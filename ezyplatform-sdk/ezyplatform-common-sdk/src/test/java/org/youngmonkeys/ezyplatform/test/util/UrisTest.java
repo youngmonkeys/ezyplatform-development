@@ -17,18 +17,26 @@
 package org.youngmonkeys.ezyplatform.test.util;
 
 import com.tvd12.test.assertion.Asserts;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.util.Uris;
 
 import javax.servlet.http.HttpServletRequest;
 import java.lang.reflect.Constructor;
 import java.net.URI;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.mockito.Mockito.*;
 import static org.youngmonkeys.ezyplatform.util.Uris.isSslDomain;
 import static org.youngmonkeys.ezyplatform.util.Uris.uriStartsWith;
 
 public class UrisTest {
+
+    private static final List<String> SITE_HOSTS = Arrays.asList(
+        "shop.example.com",
+        "www.shop.example.com"
+    );
 
     @Test
     public void resolveUrlTest() {
@@ -337,5 +345,109 @@ public class UrisTest {
 
         // then
         Asserts.assertNotNull(actual);
+    }
+
+    @DataProvider
+    public Object[][] redirectUrlData() {
+        return new Object[][] {
+            {null, null},
+            {"  ", null},
+            {" /landing ", "/landing"},
+            {"/landing?a=1#buy", "/landing?a=1#buy"},
+            {"/s\u00e1ch", "/s%C3%A1ch"},
+            {"https://other.example.com/item", "https://other.example.com/item"},
+            {"HTTP://other.example.com", "HTTP://other.example.com"},
+            {"https://other.example.com/a#buy", "https://other.example.com/a#buy"},
+            {"landing", null},
+            {"/a b", null},
+            {"/%2Fevil.example.com", null},
+            {"https://user:pass@other.example.com/item", null},
+            {"//evil.example.com/item", null},
+            {"///evil.example.com", null},
+            {"/\\evil.example.com", null},
+            {"javascript:alert(1)", null},
+            {"ftp://other.example.com/item", null},
+            {"https:///item", null},
+            {"/landing\r\nSet-Cookie: a=b", null}
+        };
+    }
+
+    @Test(dataProvider = "redirectUrlData")
+    public void toRedirectUrlTest(String url, String expected) {
+        Asserts.assertEquals(Uris.toRedirectUrl(url), expected);
+    }
+
+    @DataProvider
+    public Object[][] queryData() {
+        return new Object[][] {
+            {"/landing", null, "/landing"},
+            {"/landing", "", "/landing"},
+            {"/landing", "utm_source=fb", "/landing?utm_source=fb"},
+            {"/landing?", "utm_source=fb", "/landing?utm_source=fb"},
+            {"/landing?a=1", "utm_source=fb", "/landing?a=1&utm_source=fb"},
+            {"/landing#buy", "utm_source=fb", "/landing?utm_source=fb#buy"}
+        };
+    }
+
+    @Test(dataProvider = "queryData")
+    public void appendQueryStringTest(
+        String url,
+        String queryString,
+        String expected
+    ) {
+        Asserts.assertEquals(
+            Uris.appendQueryString(url, queryString),
+            expected
+        );
+    }
+
+    @DataProvider
+    public Object[][] samePageData() {
+        return new Object[][] {
+            {"/products/a", "/products/a", true},
+            {"/products/a/", "/products/a", true},
+            {"/products/a?x=1#y", "/products/a", true},
+            {"/products/s%C3%A1ch", "/products/s\u00e1ch", true},
+            {"https://shop.example.com/products/a", "/products/a", true},
+            {"http://WWW.shop.example.com/products/a", "/products/a", true},
+            {"https://other.example.com/products/a", "/products/a", false},
+            {"/products/a", "/ecommerce/products/a", false},
+            {"/landing", "/products/a", false},
+            {"https://shop.example.com", "/", true},
+            {null, "/", false},
+            {"/a b", "/a b", false}
+        };
+    }
+
+    @Test(dataProvider = "samePageData")
+    public void isSamePageTest(
+        String url,
+        String requestUri,
+        boolean expected
+    ) {
+        Asserts.assertEquals(
+            Uris.isSamePage(url, requestUri, SITE_HOSTS),
+            expected
+        );
+    }
+
+    @Test
+    public void getHostTest() {
+        Asserts.assertEquals(
+            Uris.getHost(" https://shop.example.com:8443/a "),
+            "shop.example.com"
+        );
+        Asserts.assertNull(Uris.getHost("/a"));
+        Asserts.assertNull(Uris.getHost("https://a b"));
+        Asserts.assertNull(Uris.getHost(null));
+    }
+
+    @Test
+    public void getNormalizedPathTest() {
+        Asserts.assertEquals(Uris.getNormalizedPath("/a/b/?x=1#y"), "/a/b");
+        Asserts.assertEquals(Uris.getNormalizedPath("/s%C3%A1ch"), "/s\u00e1ch");
+        Asserts.assertEquals(Uris.getNormalizedPath("https://a.com"), "/");
+        Asserts.assertEquals(Uris.getNormalizedPath("/"), "/");
+        Asserts.assertEquals(Uris.getNormalizedPath("/a b/"), "/a b");
     }
 }
