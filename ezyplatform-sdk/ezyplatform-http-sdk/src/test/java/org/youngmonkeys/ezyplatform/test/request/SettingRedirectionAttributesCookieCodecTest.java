@@ -23,7 +23,7 @@ import org.testng.annotations.Test;
 import org.youngmonkeys.ezyplatform.request.SettingRedirectionAttributesCookieCodec;
 import org.youngmonkeys.ezyplatform.service.SettingService;
 
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
