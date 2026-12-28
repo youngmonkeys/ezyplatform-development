@@ -20,40 +20,38 @@ import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import org.youngmonkeys.ezyplatform.service.SettingService;
 
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 
 public class SettingRedirectionAttributesCookieCodec
     extends RedirectionAttributesCookieCodec {
 
-    private final AtomicReference<byte[]> settingSecretKey =
-        new AtomicReference<>();
+    private final String settingName;
+    private final SettingService settingService;
 
     public SettingRedirectionAttributesCookieCodec(
         SettingService settingService,
         String settingName
     ) {
         super(null);
-        settingService.watchLastUpdatedTime(
+        this.settingName = settingName;
+        this.settingService = settingService;
+        settingService.addValueConverter(
             settingName,
-            () -> updateSecretKey(
-                settingService.getDecryptionValue(settingName)
-            )
+            value -> toSecretKey(settingService.decryptValue(value))
         );
+        settingService.scheduleCacheValue(settingName);
     }
 
-    private void updateSecretKey(String secret) {
-        settingSecretKey.set(
-            isBlank(secret)
-                ? null
-                : secret.getBytes(StandardCharsets.UTF_8)
-        );
+    private byte[] toSecretKey(String secret) {
+        return isBlank(secret)
+            ? null
+            : secret.getBytes(StandardCharsets.UTF_8);
     }
 
     @Override
     protected byte[] getSecretKey() {
-        byte[] secretKey = settingSecretKey.get();
+        byte[] secretKey = settingService.getCachedValue(settingName);
         return secretKey == null ? super.getSecretKey() : secretKey;
     }
 }

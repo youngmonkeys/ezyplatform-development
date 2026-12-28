@@ -16,6 +16,7 @@
 
 package org.youngmonkeys.ezyplatform.test.request;
 
+import com.tvd12.ezyfox.function.EzyExceptionFunction;
 import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.test.assertion.Asserts;
 import org.mockito.ArgumentCaptor;
@@ -32,10 +33,12 @@ public class SettingRedirectionAttributesCookieCodecTest {
 
     private static final String SETTING_NAME = "redirect_attributes_secret";
     private static final String SECRET = "shared-secret";
+    private static final String ENCRYPTED_SECRET = "encrypted-secret";
     private static final String VALUE = "{}";
 
+    @SuppressWarnings("unchecked")
     @Test
-    public void useSettingSecretWhenItIsAvailableTest() {
+    public void useSettingSecretWhenItIsAvailableTest() throws Exception {
         // given
         SettingService settingService = mock(SettingService.class);
         SettingRedirectionAttributesCookieCodec sut =
@@ -45,19 +48,22 @@ public class SettingRedirectionAttributesCookieCodecTest {
             );
         RedirectionAttributesCookieCodec otherNodeCodec =
             new RedirectionAttributesCookieCodec(SECRET);
-        ArgumentCaptor<Runnable> listener =
-            ArgumentCaptor.forClass(Runnable.class);
-        verify(settingService).watchLastUpdatedTime(
+        ArgumentCaptor<EzyExceptionFunction<String, Object>> converter =
+            ArgumentCaptor.forClass(EzyExceptionFunction.class);
+        verify(settingService).addValueConverter(
             eq(SETTING_NAME),
-            listener.capture()
+            converter.capture()
         );
+        verify(settingService).scheduleCacheValue(SETTING_NAME);
 
         // when
         String encodedBefore = sut.encode(VALUE);
         String decodedBefore = sut.decode(encodedBefore);
-        when(settingService.getDecryptionValue(SETTING_NAME))
+        when(settingService.decryptValue(ENCRYPTED_SECRET))
             .thenReturn(SECRET);
-        listener.getValue().run();
+        Object secretKey = converter.getValue().apply(ENCRYPTED_SECRET);
+        when(settingService.getCachedValue(SETTING_NAME))
+            .thenReturn(secretKey);
         String encodedAfter = sut.encode(VALUE);
 
         // then
@@ -67,8 +73,9 @@ public class SettingRedirectionAttributesCookieCodecTest {
         Asserts.assertEquals(sut.decode(encodedAfter), VALUE);
     }
 
+    @SuppressWarnings("unchecked")
     @Test
-    public void useRandomSecretWhenSettingIsBlankTest() {
+    public void useRandomSecretWhenSettingIsBlankTest() throws Exception {
         // given
         SettingService settingService = mock(SettingService.class);
         SettingRedirectionAttributesCookieCodec sut =
@@ -76,17 +83,20 @@ public class SettingRedirectionAttributesCookieCodecTest {
                 settingService,
                 SETTING_NAME
             );
-        ArgumentCaptor<Runnable> listener =
-            ArgumentCaptor.forClass(Runnable.class);
-        verify(settingService).watchLastUpdatedTime(
+        ArgumentCaptor<EzyExceptionFunction<String, Object>> converter =
+            ArgumentCaptor.forClass(EzyExceptionFunction.class);
+        verify(settingService).addValueConverter(
             eq(SETTING_NAME),
-            listener.capture()
+            converter.capture()
         );
+        verify(settingService).scheduleCacheValue(SETTING_NAME);
 
         // when
-        listener.getValue().run();
+        when(settingService.decryptValue("")).thenReturn("");
+        Object secretKey = converter.getValue().apply("");
 
         // then
+        Asserts.assertNull(secretKey);
         Asserts.assertEquals(sut.decode(sut.encode(VALUE)), VALUE);
     }
 }
