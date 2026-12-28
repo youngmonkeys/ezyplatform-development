@@ -340,6 +340,8 @@ public final class CommonConstants {
         "allow_send_statistics_data";
     public static final String SETTING_NAME_TARGET_ROLE_FEATURES_SUFFIX =
         "_role_features";
+    public static final String ROLE_FEATURE_TARGET_WEB_MANAGEMENT =
+        "WEB_MANAGEMENT";
     public static final String SETTING_NAME_WEB_ADDITIONAL_HEAD =
         "web_additional_head";
     public static final String SETTING_NAME_WEB_ADDITIONAL_STYLE_FILES =
