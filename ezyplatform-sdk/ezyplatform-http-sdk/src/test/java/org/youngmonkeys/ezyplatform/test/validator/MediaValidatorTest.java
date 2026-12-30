@@ -337,6 +337,45 @@ public class MediaValidatorTest {
     }
 
     @Test
+    public void validateFilePartWithoutFileNameTest() throws Exception {
+        // given
+        Detector detector = mock(Detector.class);
+        when(tika.getDetector()).thenReturn(detector);
+        when(detector.detect(any(), any())).thenReturn(
+            org.apache.tika.mime.MediaType.image("png")
+        );
+        when(settingService.getMaxUploadFileSize()).thenReturn(100L);
+        when(settingService.getMaxUploadImageFileSize()).thenReturn(120L);
+        when(settingService.getAcceptedMediaMimeTypes())
+            .thenReturn(Collections.singleton("image/png"));
+
+        Part filePart = mock(Part.class);
+        when(filePart.getSubmittedFileName()).thenReturn(null);
+        when(filePart.getSize()).thenReturn(80L);
+        when(filePart.getInputStream()).thenReturn(
+            new ByteArrayInputStream(new byte[]{1, 2, 3})
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.validateFilePart(filePart, false)
+        );
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Asserts.assertEquals(
+            ((HttpBadRequestException) e).getData(),
+            Collections.singletonMap("fileName", "invalid"),
+            false
+        );
+        verify(tika).getDetector();
+        verify(detector).detect(any(), any());
+        verify(settingService).getMaxUploadFileSize();
+        verify(settingService).getMaxUploadImageFileSize();
+        verify(settingService).getAcceptedMediaMimeTypes();
+    }
+
+    @Test
     public void validateAddMediaFromUrlRequestTest() {
         // given
         AddMediaFromUrlRequest validRequest = new AddMediaFromUrlRequest();

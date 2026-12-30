@@ -17,7 +17,6 @@
 package org.youngmonkeys.ezyplatform.web.view;
 
 import com.tvd12.ezyfox.bean.annotation.EzyAutoBind;
-import com.tvd12.ezyhttp.server.core.util.HttpServletRequests;
 import com.tvd12.ezyhttp.server.core.view.View;
 import lombok.Setter;
 import org.youngmonkeys.ezyplatform.annotation.UserRoles;
@@ -32,6 +31,7 @@ import javax.servlet.http.HttpServletRequest;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isNotBlank;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.COOKIE_NAME_ACCESS_TOKEN;
+import static org.youngmonkeys.ezyplatform.util.HttpRequests.getAccessTokenFromHeaderOrCookie;
 
 @Setter
 public class WebViewDecorator extends WebViewLanguageDecorator {
@@ -51,7 +51,7 @@ public class WebViewDecorator extends WebViewLanguageDecorator {
     protected void setUserData(HttpServletRequest request, View view) {
         Long userId = (Long) request.getAttribute(UserId.class.getName());
         if (userId == null) {
-            String accessToken = HttpServletRequests.getRequestValue(
+            String accessToken = getAccessTokenFromHeaderOrCookie(
                 request,
                 COOKIE_NAME_ACCESS_TOKEN
             );

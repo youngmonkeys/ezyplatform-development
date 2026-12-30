@@ -24,6 +24,7 @@ import com.tvd12.ezyhttp.server.core.manager.RequestURIManager;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import com.tvd12.ezyhttp.server.core.view.View;
 import com.tvd12.test.assertion.Asserts;
+import org.eclipse.jetty.io.RuntimeIOException;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -69,6 +70,48 @@ public class WebGlobalExceptionHandlerTest {
     @AfterMethod
     public void verifyAll() {
         verifyNoMoreInteractions(requestUriManager, response);
+    }
+
+    @Test
+    public void handleMalformedMultipartOfApiTest() {
+        // given
+        when(arguments.getMethod()).thenReturn(HttpMethod.POST);
+        when(
+            requestUriManager.isApiURI(HttpMethod.POST, URI_TEMPLATE)
+        ).thenReturn(true);
+
+        // when
+        ResponseEntity actual = (ResponseEntity) instance.handle(
+            arguments,
+            new RuntimeIOException("Incomplete parts")
+        );
+
+        // then
+        Map<String, String> body = actual.getBody();
+        Asserts.assertEquals(actual.getStatus(), StatusCodes.BAD_REQUEST);
+        Asserts.assertEquals(body, singletonMap("multipart", "invalid"));
+        verify(requestUriManager).isApiURI(HttpMethod.POST, URI_TEMPLATE);
+    }
+
+    @Test
+    public void handleMalformedMultipartOfViewTest() {
+        // given
+        when(arguments.getMethod()).thenReturn(HttpMethod.POST);
+        when(
+            requestUriManager.isApiURI(HttpMethod.POST, URI_TEMPLATE)
+        ).thenReturn(false);
+
+        // when
+        View actual = (View) instance.handle(
+            arguments,
+            new RuntimeIOException("Incomplete parts")
+        );
+
+        // then
+        Map<String, String> errorData = actual.getVariable("errorData");
+        Asserts.assertEquals(actual.getTemplate(), "ezycommon/errors/400");
+        Asserts.assertEquals(errorData, singletonMap("multipart", "invalid"));
+        verify(requestUriManager).isApiURI(HttpMethod.POST, URI_TEMPLATE);
     }
 
     @Test

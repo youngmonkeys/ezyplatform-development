@@ -18,11 +18,17 @@ package org.youngmonkeys.ezyplatform.util;
 
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import org.eclipse.jetty.http.BadMessageException;
+import org.youngmonkeys.ezyplatform.exception.BadRequestException;
 
+import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.Part;
+import java.io.IOException;
 
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
+import static com.tvd12.ezyhttp.server.core.util.HttpServletRequests.getHeaderOrCookieValue;
 import static com.tvd12.ezyhttp.server.core.util.HttpServletRequests.getRequestValue;
+import static java.util.Collections.singletonMap;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.HEADER_NAME_AUTHORIZATION;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PARAMETER_NAME_LANG;
 import static org.youngmonkeys.ezyplatform.constant.CommonConstants.PREFIX_BEARER_TOKEN;
@@ -53,11 +59,37 @@ public final class HttpRequests {
         if (accessToken != null) {
             return accessToken;
         }
-        String authorization = arguments.getHeader(HEADER_NAME_AUTHORIZATION);
-        return authorization != null
-            && authorization.startsWith(PREFIX_BEARER_TOKEN)
-            ? extractBearerToken(authorization)
-            : null;
+        return getAccessTokenFromAuthorization(
+            arguments.getHeader(HEADER_NAME_AUTHORIZATION)
+        );
+    }
+
+    public static String getAccessTokenFromHeaderOrCookie(
+        HttpServletRequest request,
+        String... names
+    ) {
+        String accessToken = getHeaderOrCookieValue(request, names);
+        if (accessToken != null) {
+            return accessToken;
+        }
+        return getAccessTokenFromAuthorization(
+            request.getHeader(HEADER_NAME_AUTHORIZATION)
+        );
+    }
+
+    public static Part getPart(
+        HttpServletRequest request,
+        String name
+    ) throws ServletException {
+        try {
+            return request.getPart(name);
+        } catch (IOException e) {
+            throw new BadRequestException(
+                singletonMap("multipart", "invalid"),
+                "read multipart content error: " + e.getMessage(),
+                e
+            );
+        }
     }
 
     public static String addLanguageToUri(
@@ -72,5 +104,14 @@ public final class HttpRequests {
             ? '?'
             : '&';
         return uri + concatSymbol + "lang=" + lang;
+    }
+
+    private static String getAccessTokenFromAuthorization(
+        String authorization
+    ) {
+        return authorization != null
+            && authorization.startsWith(PREFIX_BEARER_TOKEN)
+            ? extractBearerToken(authorization)
+            : null;
     }
 }

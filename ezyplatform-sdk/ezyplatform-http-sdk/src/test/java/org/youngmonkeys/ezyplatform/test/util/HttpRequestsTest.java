@@ -19,12 +19,18 @@ package org.youngmonkeys.ezyplatform.test.util;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import com.tvd12.test.assertion.Asserts;
 import org.testng.annotations.Test;
+import org.youngmonkeys.ezyplatform.exception.BadRequestException;
 
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.Part;
+import java.io.IOException;
 
+import static java.util.Collections.singletonMap;
 import static org.mockito.Mockito.*;
 import static org.youngmonkeys.ezyplatform.util.HttpRequests.addLanguageToUri;
 import static org.youngmonkeys.ezyplatform.util.HttpRequests.getAccessTokenFromHeaderOrCookie;
+import static org.youngmonkeys.ezyplatform.util.HttpRequests.getPart;
 
 public class HttpRequestsTest {
 
@@ -130,5 +136,108 @@ public class HttpRequestsTest {
             Asserts.assertNull(actual);
             verify(arguments, never()).getParameter("a");
         }
+    }
+
+    @Test
+    public void getAccessTokenFromServletRequestHeaderFirstTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("a")).thenReturn("header-token");
+        when(request.getHeader("Authorization")).thenReturn("Bearer other");
+        when(request.getCookies()).thenReturn(
+            new Cookie[] {new Cookie("a", "cookie-token")}
+        );
+
+        // when
+        String actual = getAccessTokenFromHeaderOrCookie(request, "a");
+
+        // then
+        Asserts.assertEquals(actual, "header-token");
+    }
+
+    @Test
+    public void getAccessTokenFromServletRequestCookieTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getParameter("b")).thenReturn("query-token");
+        when(request.getHeader("Authorization")).thenReturn("Bearer other");
+        when(request.getCookies()).thenReturn(
+            new Cookie[] {
+                new Cookie("c", "other"),
+                new Cookie("b", ""),
+                new Cookie("b", "cookie-token")
+            }
+        );
+
+        // when
+        String actual = getAccessTokenFromHeaderOrCookie(request, "a", "b");
+
+        // then
+        Asserts.assertEquals(actual, "cookie-token");
+    }
+
+    @Test
+    public void getAccessTokenFromServletRequestBearerTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("Authorization")).thenReturn("Bearer token");
+
+        // when
+        String actual = getAccessTokenFromHeaderOrCookie(request, "a");
+
+        // then
+        Asserts.assertEquals(actual, "token");
+    }
+
+    @Test
+    public void getAccessTokenFromServletRequestIgnoresOtherSourcesTest() {
+        for (String authorization : new String[] {null, "token", "Basic abc"}) {
+            // given
+            HttpServletRequest request = mock(HttpServletRequest.class);
+            when(request.getHeader("Authorization")).thenReturn(authorization);
+            when(request.getParameter("a")).thenReturn("query-token");
+
+            // when
+            String actual = getAccessTokenFromHeaderOrCookie(request, "a");
+
+            // then
+            Asserts.assertNull(actual);
+            verify(request, never()).getParameter("a");
+        }
+    }
+
+    @Test
+    public void getPartTest() throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        Part part = mock(Part.class);
+        when(request.getPart("file")).thenReturn(part);
+
+        // when
+        Part actual = getPart(request, "file");
+
+        // then
+        Asserts.assertEquals(actual, part);
+    }
+
+    @Test
+    public void getPartOfMalformedMultipartTest() throws Exception {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        IOException error = new IOException("Incomplete parts");
+        when(request.getPart("file")).thenThrow(error);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            getPart(request, "file")
+        );
+
+        // then
+        Asserts.assertEqualsType(e, BadRequestException.class);
+        Asserts.assertEquals(
+            ((BadRequestException) e).getErrors(),
+            singletonMap("multipart", "invalid")
+        );
+        Asserts.assertEquals(e.getCause(), error);
     }
 }

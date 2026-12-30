@@ -160,6 +160,7 @@ public class MediaValidator {
         return media;
     }
 
+    @SuppressWarnings("MethodLength")
     public FileMetadata validateFilePart(
         Part filePart,
         boolean avatar
@@ -176,10 +177,11 @@ public class MediaValidator {
             fileName = filePart.getSubmittedFileName();
             if (isBlank(fileName)) {
                 errors.put("fileName", "invalid");
-            }
-            extension = EzyFileUtil.getFileExtension(fileName);
-            if (isBlank(extension)) {
-                errors.put("fileType", "invalid");
+            } else {
+                extension = EzyFileUtil.getFileExtension(fileName);
+                if (isBlank(extension)) {
+                    errors.put("fileType", "invalid");
+                }
             }
             fileSize = filePart.getSize();
             if (fileSize > settingService.getMaxUploadFileSize()) {

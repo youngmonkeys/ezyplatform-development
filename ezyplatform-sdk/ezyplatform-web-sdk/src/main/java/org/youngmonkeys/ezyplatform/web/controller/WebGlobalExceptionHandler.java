@@ -34,6 +34,7 @@ import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import com.tvd12.ezyhttp.server.core.view.Redirect;
 import lombok.Setter;
 import org.eclipse.jetty.http.BadMessageException;
+import org.eclipse.jetty.io.RuntimeIOException;
 import org.eclipse.jetty.util.Utf8Appendable;
 import org.youngmonkeys.ezyplatform.exception.AdminAccessTokenExpiredException;
 import org.youngmonkeys.ezyplatform.exception.AdminInvalidAccessTokenException;
@@ -189,6 +190,24 @@ public class WebGlobalExceptionHandler
         return newBadRequestViewBuilder()
             .addVariable("requestArguments", arguments)
             .addVariable("errorData", e.getErrors())
+            .build();
+    }
+
+    @TryCatch(RuntimeIOException.class)
+    public Object handle(
+        RequestArguments arguments,
+        RuntimeIOException e
+    ) {
+        logger.warn("read request content error", e);
+        Map<String, String> errorData = singletonMap("multipart", "invalid");
+        HttpMethod method = arguments.getMethod();
+        String uriTemplate = arguments.getUriTemplate();
+        if (requestUriManager.isApiURI(method, uriTemplate)) {
+            return ResponseEntity.badRequest(errorData);
+        }
+        return newBadRequestViewBuilder()
+            .addVariable("requestArguments", arguments)
+            .addVariable("errorData", errorData)
             .build();
     }
 

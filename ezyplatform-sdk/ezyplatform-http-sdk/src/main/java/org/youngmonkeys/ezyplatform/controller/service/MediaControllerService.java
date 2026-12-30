@@ -89,6 +89,7 @@ import org.youngmonkeys.ezyplatform.service.MediaService;
 import org.youngmonkeys.ezyplatform.service.PaginationDataMetaService;
 import org.youngmonkeys.ezyplatform.service.PaginationMediaService;
 import org.youngmonkeys.ezyplatform.service.SettingService;
+import org.youngmonkeys.ezyplatform.util.HttpRequests;
 import org.youngmonkeys.ezyplatform.util.Uris;
 import org.youngmonkeys.ezyplatform.validator.CommonValidator;
 import org.youngmonkeys.ezyplatform.validator.MediaValidator;
@@ -288,7 +289,7 @@ public class MediaControllerService extends EzyLoggable {
         String mediaUploaderName = settingService
             .getMediaUpDownloaderName();
         FileUploader fileUploader = fileUploaderWrapper.get();
-        Part filePart = request.getPart("file");
+        Part filePart = HttpRequests.getPart(request, "file");
         if (filePart == null) {
             Collection<Part> parts = request.getParts();
             if (!parts.isEmpty()) {
@@ -591,7 +592,7 @@ public class MediaControllerService extends EzyLoggable {
             .getMediaUpDownloaderName();
         FileUploader fileUploader = fileUploaderWrapper.get();
         String uploadFrom = media.getUploadFrom();
-        Part filePart = request.getPart("file");
+        Part filePart = HttpRequests.getPart(request, "file");
         if (filePart == null) {
             Collection<Part> parts = request.getParts();
             if (!parts.isEmpty()) {
